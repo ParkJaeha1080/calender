@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>소리함 관리자</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#141f31;--line:#26364d;--muted:#9aabc1;--blue:#4388ff;--green:#31c48d}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0,#1c3762 0,transparent 36%),var(--bg);color:#eef4ff;font-family:system-ui,"Malgun Gothic",sans-serif;min-height:100vh}
+.wrap{width:min(1100px,calc(100% - 32px));margin:38px auto}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}.brand{font-size:22px;font-weight:800}.sub{color:var(--muted);font-size:13px;margin-top:5px}
+.panel{background:rgba(20,31,49,.94);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 18px 60px #0004}
+h1,h2,p{margin-top:0}.muted{color:var(--muted)}.hidden{display:none!important}
+input,button{font:inherit}input{width:100%;background:#0d1727;border:1px solid var(--line);border-radius:10px;padding:12px;color:white;outline:none}input:focus{border-color:var(--blue)}
+label{display:block;color:#c7d4e8;font-size:13px;margin:12px 0 6px}
+button{border:0;border-radius:10px;padding:11px 15px;background:#26364d;color:#fff;cursor:pointer;font-weight:650}button.primary{background:var(--blue)}button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:0 0 auto}.grow{flex:1 1 180px}
+.status{font-size:13px;color:var(--muted);margin-top:12px;white-space:pre-wrap}.error{color:#ff9999}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.stat{background:#0d1727;border:1px solid var(--line);border-radius:13px;padding:15px}.stat strong{display:block;font-size:25px}.stat span{color:var(--muted);font-size:12px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}.toolbar input{max-width:280px}
+.item{border:1px solid var(--line);background:#101b2c;border-radius:13px;padding:16px;margin:10px 0}.item-head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}.item-title{font-weight:750;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);margin:6px 0 12px}.message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;color:#dce7f7}.tag{display:inline-block;border-radius:999px;padding:4px 9px;background:#243b5b;font-size:11px;color:#cfe0ff}.tag.new{background:#174d42;color:#9df2d0}.empty{text-align:center;padding:42px 12px;color:var(--muted)}
+@media(max-width:600px){.wrap{margin:20px auto}.top{align-items:flex-start;flex-direction:column}.stats{grid-template-columns:1fr 1fr}.panel{padding:16px}.item-head{flex-direction:column}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="top">
+    <div><div class="brand">📮 소리함 관리자</div><div class="sub">가족 캘린더 개선 의견 관리</div></div>
+    <div class="row"><button id="notifyBtn">🔔 알림 허용</button><button id="logoutBtn" class="hidden">로그아웃</button></div>
+  </header>
+
+  <section id="configPanel" class="panel">
+    <h2>관리자 로그인</h2>
+    <p class="muted">Supabase 프로젝트 정보를 입력하고 관리자 계정으로 로그인하세요. 이 정보는 이 브라우저에만 저장됩니다.</p>
+    <label for="url">Supabase Project URL</label><input id="url" placeholder="https://xxxxx.supabase.co" autocomplete="url">
+    <label for="key">Supabase anon / publishable key</label><input id="key" placeholder="sb_publishable_... 또는 anon key" autocomplete="off">
+    <div class="row" style="margin-top:14px"><button id="saveConfig" class="primary">연결 및 로그인</button><button id="clearConfig">설정 지우기</button></div>
+    <div id="configStatus" class="status"></div>
+  </section>
+
+  <section id="loginPanel" class="panel hidden" style="margin-top:16px">
+    <h2>관리자 계정 로그인</h2>
+    <label for="email">이메일</label><input id="email" type="email" autocomplete="username">
+    <label for="password">비밀번호</label><input id="password" type="password" autocomplete="current-password">
+    <button id="loginBtn" class="primary" style="margin-top:14px">로그인</button>
+    <div id="loginStatus" class="status"></div>
+  </section>
+
+  <section id="dashboard" class="hidden">
+    <div class="stats">
+      <div class="stat"><strong id="totalCount">0</strong><span>전체 의견</span></div>
+      <div class="stat"><strong id="newCount">0</strong><span>이 기기에서 미확인</span></div>
+      <div class="stat"><strong id="todayCount">0</strong><span>오늘 등록</span></div>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between">
+        <div><h2 style="margin-bottom:4px">받은 의견</h2><div class="muted" style="font-size:12px">20초마다 새 의견을 확인합니다.</div></div>
+        <button id="refreshBtn">↻ 새로고침</button>
+      </div>
+      <div class="toolbar">
+        <input id="search" class="grow" placeholder="제목 또는 내용 검색">
+        <select id="category" style="background:#0d1727;color:white;border:1px solid var(--line);padding:11px;border-radius:10px">
+          <option value="">모든 종류</option><option>기능 제안</option><option>불편 사항</option><option>오류 신고</option><option>기타</option>
+        </select>
+        <select id="viewFilter" style="background:#0d1727;color:white;border:1px solid var(--line);padding:11px;border-radius:10px">
+          <option value="all">전체</option><option value="unread">미확인만</option><option value="read">확인한 의견</option>
+        </select>
+      </div>
+      <div id="list"><div class="empty">로그인 후 의견이 표시됩니다.</div></div>
+      <div id="dashStatus" class="status"></div>
+    </div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const CONFIG_KEY="calendar_admin_supabase_config_v1";
+const READ_KEY="calendar_admin_feedback_read_v1";
+let client=null,currentUser=null,knownIds=new Set(),pollTimer=null,firstLoad=true,rows=[];
+function status(id,msg,isError=false){$(id).textContent=msg;$(id).classList.toggle("error",isError)}
+function readSet(){try{return new Set(JSON.parse(localStorage.getItem(READ_KEY)||"[]"))}catch{return new Set()}}
+function saveRead(set){localStorage.setItem(READ_KEY,JSON.stringify([...set]))}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function config(){try{return JSON.parse(localStorage.getItem(CONFIG_KEY)||"null")}catch{return null}}
+function showLogin(){ $("configPanel").classList.remove("hidden"); $("loginPanel").classList.remove("hidden"); $("dashboard").classList.add("hidden"); }
+async function connect(){
+ const c=config(); if(!c?.url||!c?.key){showLogin();return}
+ client=window.supabase.createClient(c.url,c.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ $("configPanel").classList.add("hidden");
+ const {data,error}=await client.auth.getSession(); if(error)throw error;
+ if(data.session) await verifyAdmin(data.session.user); else $("loginPanel").classList.remove("hidden");
+}
+async function verifyAdmin(user){
+ currentUser=user;
+ if(user?.app_metadata?.role!=="admin"){
+  await client.auth.signOut();currentUser=null;$("loginPanel").classList.remove("hidden");
+  status("loginStatus","이 계정에는 관리자 권한이 없습니다. Supabase에서 app_metadata.role을 admin으로 설정해야 합니다.",true);return;
+ }
+ $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");
+ await loadFeedback(true);startPolling();
+}
+async function login(){
+ const email=$("email").value.trim(),password=$("password").value;
+ if(!email||!password){status("loginStatus","이메일과 비밀번호를 입력하세요.",true);return}
+ $("loginBtn").disabled=true;status("loginStatus","로그인 중...");
+ try{const {data,error}=await client.auth.signInWithPassword({email,password});if(error)throw error;await verifyAdmin(data.user)}
+ catch(e){status("loginStatus",e.message||"로그인 실패",true)}
+ finally{$("loginBtn").disabled=false}
+}
+function notifyNew(item){
+ if(!("Notification" in window)||Notification.permission!=="granted")return;
+ const n=new Notification("새 소리함 의견이 도착했어요 📮",{body:(item.title||"제목 없음")+" · "+(item.category||"기타"),tag:"feedback-"+item.id});
+ n.onclick=()=>{window.focus();n.close()};
+}
+async function loadFeedback(notify=false){
+ if(!client||!currentUser)return;
+ status("dashStatus","의견을 불러오는 중...");
+ const {data,error}=await client.from("calendar_feedback").select("id,user_id,category,title,message,created_at").order("created_at",{ascending:false}).limit(100);
+ if(error){status("dashStatus","불러오기 실패: "+error.message,true);return}
+ rows=data||[];
+ if(firstLoad){knownIds=new Set(rows.map(x=>x.id));firstLoad=false}
+ else if(notify){
+  const fresh=rows.filter(x=>!knownIds.has(x.id));
+  fresh.slice().reverse().forEach(notifyNew);
+  rows.forEach(x=>knownIds.add(x.id));
+ }
+ render();
+ status("dashStatus","마지막 확인: "+new Date().toLocaleTimeString("ko-KR")+" · 20초마다 자동 확인");
+}
+function render(){
+ const read=readSet(),today=new Date().toLocaleDateString("ko-KR");
+ $("totalCount").textContent=rows.length;
+ $("newCount").textContent=rows.filter(x=>!read.has(x.id)).length;
+ $("todayCount").textContent=rows.filter(x=>x.created_at&&new Date(x.created_at).toLocaleDateString("ko-KR")===today).length;
+ const q=$("search").value.trim().toLowerCase(),cat=$("category").value,filter=$("viewFilter").value;
+ const filtered=rows.filter(x=>{
+  const isRead=read.has(x.id);
+  return (!q||(x.title+" "+x.message).toLowerCase().includes(q))&&(!cat||x.category===cat)&&(filter==="all"||(filter==="read"&&isRead)||(filter==="unread"&&!isRead));
+ });
+ if(!filtered.length){$("list").innerHTML='<div class="empty">표시할 의견이 없습니다.</div>';return}
+ $("list").innerHTML=filtered.map(x=>{
+  const isRead=read.has(x.id),date=x.created_at?new Date(x.created_at).toLocaleString("ko-KR"):"";
+  return '<article class="item"><div class="item-head"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(x.category)+' · '+esc(date)+' · 작성자 ID '+esc(x.user_id)+'</div></div><span class="tag '+(isRead?'':'new')+'">'+(isRead?'확인함':'새 의견')+'</span></div><div class="message">'+esc(x.message)+'</div><div style="margin-top:14px"><button data-read="'+esc(x.id)+'">'+(isRead?'미확인으로 표시':'확인 완료')+'</button></div></article>';
+ }).join("");
+ document.querySelectorAll("[data-read]").forEach(btn=>btn.addEventListener("click",()=>{
+  const set=readSet(),id=btn.dataset.read;if(set.has(id))set.delete(id);else set.add(id);saveRead(set);render();
+ }));
+}
+function startPolling(){if(pollTimer)clearInterval(pollTimer);pollTimer=setInterval(()=>loadFeedback(true),20000)}
+$("saveConfig").addEventListener("click",async()=>{
+ const url=$("url").value.trim().replace(/\/$/,""),key=$("key").value.trim();
+ if(!url||!key){status("configStatus","URL과 anon/publishable key를 입력하세요.",true);return}
+ localStorage.setItem(CONFIG_KEY,JSON.stringify({url,key}));
+ try{await connect();if(client&&!currentUser){$("configPanel").classList.add("hidden");$("loginPanel").classList.remove("hidden")}}
+ catch(e){status("configStatus",e.message||"연결 실패",true)}
+});
+$("clearConfig").addEventListener("click",()=>{localStorage.removeItem(CONFIG_KEY);$("url").value="";$("key").value="";status("configStatus","저장된 연결 정보를 지웠습니다.")});
+$("loginBtn").addEventListener("click",login);
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
+$("logoutBtn").addEventListener("click",async()=>{if(pollTimer)clearInterval(pollTimer);await client.auth.signOut();location.reload()});
+$("notifyBtn").addEventListener("click",async()=>{
+ if(!("Notification" in window)){alert("이 브라우저는 알림을 지원하지 않습니다.");return}
+ const result=await Notification.requestPermission();
+ $("notifyBtn").textContent=result==="granted"?"🔔 알림 허용됨":result==="denied"?"알림 차단됨":"🔔 알림 허용";
+ if(result==="granted")alert("알림이 허용되었습니다. 관리자 페이지가 열려 있는 동안 새 의견 알림을 받을 수 있습니다.");
+});
+$("refreshBtn").addEventListener("click",()=>loadFeedback(false));
+["search","category","viewFilter"].forEach(id=>$(id).addEventListener("input",render));
+(async()=>{
+ const c=config();if(c){$("url").value=c.url;$("key").value=c.key;try{await connect()}catch(e){showLogin();status("configStatus",e.message||"연결 실패",true)}}
+ if("Notification" in window&&Notification.permission==="granted")$("notifyBtn").textContent="🔔 알림 허용됨";
+})();
+</script>
+</body>
+</html>
