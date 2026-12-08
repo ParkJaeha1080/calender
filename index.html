@@ -568,6 +568,43 @@ body {
     transform: scale(1.15);
 }
 
+/* 사용자 지정 일정 색상 */
+.custom-color-wrap {
+    position: relative;
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed rgba(255,255,255,.55);
+    border-radius: 50%;
+    overflow: hidden;
+    cursor: pointer;
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+}
+.custom-color-wrap input[type="color"] {
+    position: absolute;
+    inset: -8px;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.custom-color-wrap span {
+    pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,.7);
+}
+.custom-color-wrap.has-color {
+    border-style: solid;
+    border-color: #fff;
+    box-shadow: 0 0 0 2px rgba(255,255,255,.25);
+}
+
 /* =========================================================
    AI
 ========================================================= */
@@ -1347,6 +1384,10 @@ html[data-theme="light"] .auth-switch button {
                 <div class="color-swatch" data-color="#d97706" style="background: #d97706;"></div>
                 <div class="color-swatch" data-color="#e11d48" style="background: #e11d48;"></div>
                 <div class="color-swatch" data-color="#475569" style="background: #475569;"></div>
+                <label class="custom-color-wrap" title="직접 색상 선택">
+                    <input type="color" id="customEventColor" value="#2563eb" aria-label="사용자 지정 일정 색상">
+                    <span>＋</span>
+                </label>
             </div>
             <input type="hidden" id="eventColor" value="#2563eb">
         </div>
@@ -1393,6 +1434,7 @@ html[data-theme="light"] .auth-switch button {
         <div class="modal-actions">
             <button class="btn" id="eventCancel">취소</button>
             <button class="btn" id="eventDelete" style="display:none">삭제</button>
+            <button class="btn" id="eventDeleteSeries" style="display:none">반복 일정 전체 삭제</button>
             <button class="btn primary" id="eventSave">저장</button>
         </div>
     </div>
@@ -1562,10 +1604,18 @@ function setStatus(text) {
 }
 
 function selectColor(color) {
-    $("eventColor").value = color;
+    const safeColor = /^#[0-9a-f]{6}$/i.test(color || "") ? color : "#2563eb";
+    $("eventColor").value = safeColor;
     document.querySelectorAll(".color-swatch").forEach(el => {
-        el.classList.toggle("active", el.dataset.color.toLowerCase() === color.toLowerCase());
+        el.classList.toggle("active", el.dataset.color.toLowerCase() === safeColor.toLowerCase());
     });
+    const custom = $("customEventColor");
+    if (custom) {
+        custom.value = safeColor;
+        const isPreset = [...document.querySelectorAll(".color-swatch")].some(el => el.dataset.color.toLowerCase() === safeColor.toLowerCase());
+        custom.parentElement.classList.toggle("has-color", !isPreset);
+        custom.parentElement.style.background = !isPreset ? safeColor : "transparent";
+    }
 }
 
 function toISODate(date) {
@@ -1827,6 +1877,12 @@ async function loadEvents() {
     events = (data || []).map(ev => {
         let desc = ev.description || "";
         let endDate = ev.event_date;
+        let weeklySeriesId = null;
+        const weeklyMatch = desc.match(/^\[WEEKLY:([a-zA-Z0-9-]+)\]\n?/);
+        if (weeklyMatch) {
+            weeklySeriesId = weeklyMatch[1];
+            desc = desc.replace(weeklyMatch[0], "");
+        }
         const match = desc.match(/^\[END:(\d{4}-\d{2}-\d{2})\]\n?/);
         if (match) {
             endDate = match[1];
@@ -1834,6 +1890,7 @@ async function loadEvents() {
         }
         return {
             ...ev,
+            weeklySeriesId,
             parsedDescription: desc,
             endDate: endDate >= ev.event_date ? endDate : ev.event_date
         };
@@ -2138,6 +2195,7 @@ function openNewEvent(date) {
     $("eventDescription").value = "";
     $("eventModalTitle").textContent = "일정 추가";
     $("eventDelete").style.display = "none";
+    $("eventDeleteSeries").style.display = "none";
     $("recurrenceGroup").style.display = "block";
     $("eventRecurrence").value = "none";
     updateRecurrenceFormState("none");
@@ -2165,8 +2223,15 @@ function openEvent(id) {
     $("eventDescription").value = event.parsedDescription || "";
     $("eventModalTitle").textContent = "일정 수정";
     $("eventDelete").style.display = "block";
+    $("eventDeleteSeries").style.display = event.weeklySeriesId ? "block" : "none";
 
-    if (event.endDate && event.endDate !== event.event_date) {
+    if (event.weeklySeriesId) {
+        $("eventRecurrence").value = "weekly";
+        $("eventWeeklyUntil").value = events
+            .filter(item => item.weeklySeriesId === event.weeklySeriesId)
+            .reduce((latest, item) => item.event_date > latest ? item.event_date : latest, event.event_date);
+        updateRecurrenceFormState("weekly");
+    } else if (event.endDate && event.endDate !== event.event_date) {
         $("recurrenceGroup").style.display = "block";
         $("eventRecurrence").value = "range";
         updateRecurrenceFormState("range");
@@ -2231,8 +2296,12 @@ async function saveEvent() {
 
     if (id) {
         let finalDescription = description;
+        const existingEvent = events.find(item => item.id === id);
+        if (existingEvent?.weeklySeriesId) {
+            finalDescription = `[WEEKLY:${existingEvent.weeklySeriesId}]\n${description}`;
+        }
         if (recurrence === "range" && rangeEndDate >= eventDate) {
-            finalDescription = `[END:${rangeEndDate}]\n${description}`;
+            finalDescription = `[END:${rangeEndDate}]\n${finalDescription}`;
         }
 
         const payload = {
@@ -2259,6 +2328,8 @@ async function saveEvent() {
         if (recurrence === "weekly" && weeklyUntil) {
             const start = new Date(eventDate + "T00:00:00");
             const end = new Date(weeklyUntil + "T23:59:59");
+            const seriesId = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+            const seriesDescription = `[WEEKLY:${seriesId}]\n${description}`;
             const newEvents = [];
 
             let curr = new Date(start);
@@ -2267,7 +2338,7 @@ async function saveEvent() {
                     title,
                     event_date: toISODate(curr),
                     event_time: eventTime,
-                    description,
+                    description: seriesDescription,
                     color,
                     owner_id: currentUser.id,
                     shared_with: sharedWith
@@ -2311,6 +2382,34 @@ async function saveEvent() {
                 return;
             }
         }
+    }
+
+    hideModal("eventModal");
+    await loadEvents();
+}
+
+async function deleteEventSeries() {
+    const event = events.find(item => item.id === $("eventId").value);
+    if (!event?.weeklySeriesId || !currentUser) return;
+
+    const seriesEvents = events.filter(item =>
+        item.weeklySeriesId === event.weeklySeriesId &&
+        item.owner_id === currentUser.id
+    );
+    if (!seriesEvents.length) return;
+
+    if (!confirm(`이 반복 일정 전체 ${seriesEvents.length}개를 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return;
+
+    const marker = `[WEEKLY:${event.weeklySeriesId}]`;
+    const { error } = await supabaseClient
+        .from("events")
+        .delete()
+        .eq("owner_id", currentUser.id)
+        .like("description", `%${marker}%`);
+
+    if (error) {
+        alert("반복 일정 전체 삭제 실패:\n" + error.message);
+        return;
     }
 
     hideModal("eventModal");
@@ -2877,6 +2976,8 @@ document.querySelectorAll(".color-swatch").forEach(el => {
 $("eventCancel").addEventListener("click", () => hideModal("eventModal"));
 $("eventSave").addEventListener("click", saveEvent);
 $("eventDelete").addEventListener("click", deleteEvent);
+$("eventDeleteSeries").addEventListener("click", deleteEventSeries);
+$("customEventColor").addEventListener("input", e => selectColor(e.target.value));
 
 $("familyClose").addEventListener("click", () => closeWindow("familyWindow"));
 $("saveMyName").addEventListener("click", saveMyName);
