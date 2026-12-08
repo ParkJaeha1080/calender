@@ -748,6 +748,77 @@ select:focus {
     margin-bottom: 18px;
 }
 
+/* 선택한 날짜의 일정 목록 */
+.date-agenda {
+    margin: 0 0 18px;
+    padding: 12px;
+    border: 1px solid var(--border, rgba(255,255,255,.12));
+    border-radius: 10px;
+    background: var(--surface-2, rgba(255,255,255,.05));
+}
+.date-agenda-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.date-agenda-heading {
+    font-size: 13px;
+    font-weight: 650;
+}
+.date-agenda-count {
+    font-size: 11px;
+    color: var(--muted, #9ca3af);
+}
+.date-agenda-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    max-height: 180px;
+    overflow-y: auto;
+}
+.date-agenda-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--border, rgba(255,255,255,.1));
+    border-left: 4px solid var(--event-color, #2563eb);
+    border-radius: 8px;
+    background: var(--surface, rgba(0,0,0,.12));
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+.date-agenda-item:hover {
+    background: var(--surface-3, rgba(255,255,255,.08));
+}
+.date-agenda-item-main {
+    flex: 1;
+    min-width: 0;
+}
+.date-agenda-item-time {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted, #9ca3af);
+    font-size: 10px;
+}
+.date-agenda-item-title {
+    display: block;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    font-weight: 600;
+}
+.date-agenda-empty {
+    padding: 12px 4px;
+    color: var(--muted, #9ca3af);
+    text-align: center;
+    font-size: 12px;
+}
+
 .modal-actions {
     display: flex;
     justify-content: flex-end;
@@ -1253,6 +1324,13 @@ html[data-theme="light"] .auth-switch button {
 <div class="modal" id="eventModal">
     <div class="modal-box">
         <div class="modal-title" id="eventModalTitle">일정 추가</div>
+        <section class="date-agenda" id="dateAgenda" aria-live="polite">
+            <div class="date-agenda-header">
+                <div class="date-agenda-heading" id="dateAgendaHeading">선택한 날짜의 일정</div>
+                <div class="date-agenda-count" id="dateAgendaCount">0개</div>
+            </div>
+            <div class="date-agenda-list" id="dateAgendaList"></div>
+        </section>
         <input type="hidden" id="eventId">
 
         <div class="form-row">
@@ -1998,8 +2076,55 @@ function updateRecurrenceFormState(type) {
     $("weeklyUntilRow").style.display = type === "weekly" ? "block" : "none";
 }
 
+function renderDateAgenda(date) {
+    const heading = $("dateAgendaHeading");
+    const count = $("dateAgendaCount");
+    const list = $("dateAgendaList");
+    if (!heading || !count || !list) return;
+
+    const selectedDate = new Date(date + "T00:00:00");
+    heading.textContent = `${selectedDate.toLocaleDateString("ko-KR", {
+        year: "numeric", month: "long", day: "numeric", weekday: "short"
+    })} 일정`;
+
+    const dateEvents = events
+        .filter(ev => {
+            const start = ev.event_date;
+            const end = ev.endDate || ev.event_date;
+            return date >= start && date <= end;
+        })
+        .sort((a, b) => (a.event_time || "").localeCompare(b.event_time || ""));
+
+    count.textContent = `${dateEvents.length}개`;
+
+    if (dateEvents.length === 0) {
+        list.innerHTML = '<div class="date-agenda-empty">이 날짜에 등록된 일정이 없습니다.</div>';
+        return;
+    }
+
+    list.innerHTML = dateEvents.map((ev, index) => `
+        <button type="button" class="date-agenda-item"
+                data-date-agenda-event="${index}"
+                style="--event-color: ${escapeHTML(ev.color || "#2563eb")}">
+            <span class="date-agenda-item-main">
+                <span class="date-agenda-item-time">${ev.event_time ? escapeHTML(ev.event_time) : "종일"}</span>
+                <span class="date-agenda-item-title">${escapeHTML(ev.title || "제목 없는 일정")}</span>
+            </span>
+            <span aria-hidden="true">›</span>
+        </button>
+    `).join("");
+
+    list.querySelectorAll("[data-date-agenda-event]").forEach(item => {
+        item.addEventListener("click", () => {
+            const event = dateEvents[Number(item.dataset.dateAgendaEvent)];
+            if (event) openEvent(event.id);
+        });
+    });
+}
+
 function openNewEvent(date) {
     const defaultDate = date || toISODate(new Date());
+    renderDateAgenda(defaultDate);
     $("eventId").value = "";
     $("eventTitle").value = "";
     $("eventDate").value = defaultDate;
@@ -2031,6 +2156,7 @@ function openEvent(id) {
         return;
     }
 
+    renderDateAgenda(event.event_date);
     $("eventId").value = event.id;
     $("eventTitle").value = event.title || "";
     $("eventDate").value = event.event_date;
