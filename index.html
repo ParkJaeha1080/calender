@@ -1249,6 +1249,33 @@ html[data-theme="light"] .auth-switch button {
     color: #2563eb;
 }
 
+/* 개선 소리함 */
+.feedback-intro {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px;
+    margin-bottom: 20px;
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 14px;
+    background: rgba(59,130,246,.13);
+}
+.feedback-icon { font-size: 34px; }
+.feedback-heading { font-size: 17px; font-weight: 700; margin-bottom: 5px; }
+.feedback-subtitle { font-size: 12px; opacity: .75; line-height: 1.5; }
+#feedbackMessage { width: 100%; min-height: 130px; resize: vertical; }
+.feedback-counter { margin-top: 5px; text-align: right; font-size: 11px; opacity: .6; }
+.feedback-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.feedback-status { font-size: 12px; opacity: .75; line-height: 1.5; }
+.feedback-history-title { margin-top: 28px; margin-bottom: 10px; font-size: 14px; font-weight: 700; }
+.feedback-history { display: flex; flex-direction: column; gap: 8px; }
+.feedback-entry { padding: 12px; border-radius: 10px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.08); }
+.feedback-entry-title { font-size: 13px; font-weight: 600; }
+.feedback-entry-meta { margin-top: 5px; font-size: 11px; opacity: .6; }
+.feedback-entry-message { margin-top: 8px; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; opacity: .85; }
+.feedback-empty { padding: 18px; text-align: center; font-size: 12px; opacity: .55; }
+html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-color: rgba(0,0,0,.08); }
+
 </style>
 </head>
 
@@ -1270,6 +1297,7 @@ html[data-theme="light"] .auth-switch button {
     </div>
     <div class="desktop-icon" data-app="settings" style="left:20px;top:320px"><div class="icon-image">⚙️</div><div class="icon-label">설정</div></div>
     <div class="desktop-icon" data-app="patchnotes" style="left:20px;top:420px"><div class="icon-image">📋</div><div class="icon-label">패치노트</div></div>
+    <div class="desktop-icon" data-app="feedback" style="left:20px;top:520px"><div class="icon-image">📮</div><div class="icon-label">개선 소리함</div></div>
 </div>
 
 <!-- CALENDAR WINDOW -->
@@ -1341,6 +1369,54 @@ html[data-theme="light"] .auth-switch button {
     <div class="window-resize-handle"></div>
 </div>
 
+<!-- FEEDBACK WINDOW -->
+<div class="window" id="feedbackWindow">
+    <div class="titlebar">
+        <div class="title">📮 개선 소리함</div>
+        <div class="window-controls">
+            <button class="window-control" data-minimize="feedbackWindow">─</button>
+            <button class="window-control" data-maximize="feedbackWindow">□</button>
+            <button class="window-control close" data-close="feedbackWindow">×</button>
+        </div>
+    </div>
+    <div class="window-content">
+        <div class="feedback-intro">
+            <div class="feedback-icon">💡</div>
+            <div>
+                <div class="feedback-heading">더 나은 캘린더를 함께 만들어요!</div>
+                <div class="feedback-subtitle">불편한 점, 오류, 추가하고 싶은 기능을 자유롭게 알려주세요.</div>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-label">의견 종류</div>
+            <select id="feedbackCategory">
+                <option value="기능 제안">✨ 새로운 기능 제안</option>
+                <option value="불편 사항">🛠️ 사용 중 불편한 점</option>
+                <option value="오류 신고">🐛 오류 신고</option>
+                <option value="기타">💬 기타 의견</option>
+            </select>
+        </div>
+        <div class="form-row">
+            <div class="form-label">제목</div>
+            <input id="feedbackTitle" maxlength="100" placeholder="예: 일정 검색 기능을 추가해주세요">
+        </div>
+        <div class="form-row">
+            <div class="form-label">자세한 내용</div>
+            <textarea id="feedbackMessage" rows="6" maxlength="3000" placeholder="어떤 점이 불편한지, 어떤 기능이 있으면 좋을지 자세히 적어주세요."></textarea>
+            <div class="feedback-counter" id="feedbackCounter">0 / 3000</div>
+        </div>
+        <div class="feedback-actions">
+            <div class="feedback-status" id="feedbackStatus">의견은 캘린더 운영자에게 전달됩니다.</div>
+            <button class="btn primary" id="feedbackSubmit">의견 보내기</button>
+        </div>
+        <div class="feedback-history-title">내가 보낸 의견</div>
+        <div class="feedback-history" id="feedbackHistory">
+            <div class="feedback-empty">아직 보낸 의견이 없습니다.</div>
+        </div>
+    </div>
+    <div class="window-resize-handle"></div>
+</div>
+
 <!-- TASKBAR -->
 <div id="taskbar">
     <div class="taskbar-left"></div>
@@ -1350,6 +1426,7 @@ html[data-theme="light"] .auth-switch button {
         <button class="task-button" id="familyTask">👨‍👩‍👧</button>
         <button class="task-button" id="settingsTask" title="설정">⚙️</button>
         <button class="task-button" id="patchnotesTask" title="패치노트">📋</button>
+        <button class="task-button" id="feedbackTask" title="개선 소리함">📮</button>
     </div>
     <div class="taskbar-right">
 <div class="connection" id="connectionStatus">● 연결 중</div>
@@ -2635,6 +2712,96 @@ async function sendAI() {
    WINDOWS
 ========================================================= */
 
+async function openFeedback() {
+    if (!currentUser) {
+        alert("의견을 보내려면 먼저 로그인해주세요.");
+        return;
+    }
+    openWindow("feedbackWindow");
+    await loadMyFeedback();
+}
+
+async function submitFeedback() {
+    if (!currentUser || !supabaseClient) {
+        $("feedbackStatus").textContent = "로그인 후 이용할 수 있습니다.";
+        return;
+    }
+
+    const category = $("feedbackCategory").value;
+    const title = $("feedbackTitle").value.trim();
+    const message = $("feedbackMessage").value.trim();
+
+    if (!title || !message) {
+        $("feedbackStatus").textContent = "제목과 자세한 내용을 모두 입력해주세요.";
+        return;
+    }
+
+    const button = $("feedbackSubmit");
+    button.disabled = true;
+    button.textContent = "전송 중...";
+    $("feedbackStatus").textContent = "의견을 안전하게 전송하고 있습니다.";
+
+    try {
+        const { error } = await supabaseClient.from("calendar_feedback").insert([{
+            user_id: currentUser.id,
+            category,
+            title,
+            message
+        }]);
+        if (error) throw error;
+
+        $("feedbackTitle").value = "";
+        $("feedbackMessage").value = "";
+        $("feedbackCounter").textContent = "0 / 3000";
+        $("feedbackStatus").textContent = "의견이 전달되었습니다. 보내주셔서 감사합니다!";
+        await loadMyFeedback();
+    } catch (error) {
+        console.error("의견 전송 실패:", error);
+        $("feedbackStatus").textContent = "전송하지 못했습니다. 잠시 후 다시 시도해주세요.";
+        if (error?.code === "42P01" || /relation .* does not exist/i.test(error?.message || "")) {
+            $("feedbackStatus").textContent = "Supabase에 소리함 테이블을 먼저 만들어야 합니다. 안내된 SQL을 실행해주세요.";
+        } else if (error?.code === "42501" || error?.code === "PGRST301") {
+            $("feedbackStatus").textContent = "소리함 테이블의 보안 정책을 확인해주세요.";
+        }
+    } finally {
+        button.disabled = false;
+        button.textContent = "의견 보내기";
+    }
+}
+
+async function loadMyFeedback() {
+    if (!currentUser || !supabaseClient) return;
+    const list = $("feedbackHistory");
+    list.innerHTML = '<div class="feedback-empty">불러오는 중...</div>';
+
+    const { data, error } = await supabaseClient
+        .from("calendar_feedback")
+        .select("category, title, message, created_at")
+        .eq("user_id", currentUser.id)
+        .order("created_at", { ascending: false })
+        .limit(10);
+
+    if (error) {
+        console.error("내 의견 조회 실패:", error);
+        list.innerHTML = '<div class="feedback-empty">내 의견을 불러오지 못했습니다.</div>';
+        return;
+    }
+
+    if (!data?.length) {
+        list.innerHTML = '<div class="feedback-empty">아직 보낸 의견이 없습니다.</div>';
+        return;
+    }
+
+    list.innerHTML = data.map(item => {
+        const date = item.created_at ? new Date(item.created_at).toLocaleString("ko-KR") : "";
+        return `<article class="feedback-entry">
+            <div class="feedback-entry-title">${escapeHTML(item.title)}</div>
+            <div class="feedback-entry-meta">${escapeHTML(item.category)} · ${escapeHTML(date)}</div>
+            <div class="feedback-entry-message">${escapeHTML(item.message)}</div>
+        </article>`;
+    }).join("");
+}
+
 function openWindow(id) {
     const win = $(id);
     win.classList.add("visible");
@@ -2746,6 +2913,7 @@ function setupWindowResizing() {
 
 function openDesktopApp(app) {
     if (app === "calendar") openWindow("calendarWindow");
+    else if (app === "feedback") openFeedback();
     else if (app === "ai") openWindow("aiWindow");
     else if (app === "family") {
         renderFamily();
@@ -3019,6 +3187,11 @@ $("logoutButton").addEventListener("click", async () => {
 });
 
 $("aiSend").addEventListener("click", sendAI);
+$("feedbackSubmit").addEventListener("click", submitFeedback);
+$("feedbackMessage").addEventListener("input", () => {
+    $("feedbackCounter").textContent = `${$("feedbackMessage").value.length} / 3000`;
+});
+$("feedbackTask").addEventListener("click", openFeedback);
 $("aiInput").addEventListener("keydown", e => {
     if (e.key === "Enter") {
         e.preventDefault();
