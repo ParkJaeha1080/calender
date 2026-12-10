@@ -158,13 +158,14 @@ async function invokeAdmin(body){
 async function loadUsers(){
  if(!sb||!me)return;setStatus("userStatus","회원 목록을 불러오는 중...");
  try{
-  const result=await invokeAdmin({action:"list",page:1,perPage:100});
-  users=result.users||[];renderUsers();
+  const {data,error}=await sb.rpc("admin_list_users");
+  if(error)throw error;
+  users=data||[];renderUsers();
   $("statUsers").textContent=users.length;$("userCount").textContent=users.length;
   $("activeCount").textContent=users.filter(u=>!isBanned(u)).length;
   $("bannedCount").textContent=users.filter(isBanned).length;
   setStatus("userStatus",users.length>=100?"최근 100개 계정을 표시합니다. 전체 목록은 페이지 기능으로 확장할 수 있습니다.":"회원 목록을 업데이트했습니다.");
- }catch(e){setStatus("userStatus","회원 목록 실패: "+e.message+" · Edge Function 배포 및 서버 비밀키를 확인하세요.",true);$("userList").innerHTML='<div class="empty">회원 관리 서버 기능이 아직 준비되지 않았습니다.</div>'}
+ }catch(e){setStatus("userStatus","회원 목록 실패: "+e.message+" · SQL Editor에서 admin_list_users 함수를 생성했는지 확인하세요.",true);$("userList").innerHTML='<div class="empty">회원 관리 서버 기능이 아직 준비되지 않았습니다.</div>'}
 }
 const isBanned=u=>u.banned_until&&new Date(u.banned_until)>new Date();
 function renderUsers(){
