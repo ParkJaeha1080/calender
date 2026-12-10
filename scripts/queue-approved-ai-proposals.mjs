@@ -30,7 +30,6 @@ async function createIssue(proposal) {
     },
     body: JSON.stringify({
       title: `[AI 기능 제안] ${String(proposal.title).slice(0, 180)}`,
-      labels: ["ai-feature", "needs-triage"],
       body: [
         "## 승인된 AI 기능 제안",
         "",
