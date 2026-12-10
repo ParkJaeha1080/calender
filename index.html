@@ -2626,14 +2626,14 @@ async function submitAIFeatureProposal(result) {
         "완료 기준: " + (criteria || "관리자 검토 후 결정"),
         "",
         "※ AI가 작성한 검토용 설계안이며, 실제 코드 변경이나 배포는 아직 이루어지지 않았습니다."
-    ].join("\\n").slice(0, 2900);
+    ].join("\n").slice(0, 2900);
     const { error } = await supabaseClient.from("calendar_feedback").insert([{
         user_id: currentUser.id,
         category: "기능 제안",
         title,
         message
     }]);
-    if (error) throw new Error("기능 제안 전송 실패: " + error.message + "\\nSupabase의 calendar_feedback 테이블과 INSERT 정책을 확인해 주세요.");
+    if (error) throw new Error("기능 제안 전송 실패: " + error.message + "\nSupabase의 calendar_feedback 테이블과 INSERT 정책을 확인해 주세요.");
     return "기능 제안이 관리자 페이지의 '소리함 관리'에 전달됐습니다. 관리자가 설계안을 검토한 뒤 실제 구현 여부를 결정합니다.";
 }
 
@@ -2771,7 +2771,7 @@ async function sendAI() {
 
         if (result.action === "propose_feature") {
             const statusMessage = await submitAIFeatureProposal(result);
-            addAIMessage((result.message || "기능 설계안을 작성했습니다.") + "\\n" + statusMessage);
+            addAIMessage((result.message || "기능 설계안을 작성했습니다.") + "\n" + statusMessage);
             return;
         }
 
