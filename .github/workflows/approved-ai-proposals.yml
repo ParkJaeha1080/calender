@@ -1,0 +1,32 @@
+name: Queue approved AI feature proposals
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/approved-ai-proposals.yml"
+      - "scripts/queue-approved-ai-proposals.mjs"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: approved-ai-proposals
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Queue approved proposals as GitHub issues
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/queue-approved-ai-proposals.mjs
