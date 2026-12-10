@@ -1861,6 +1861,8 @@ async function checkAuth() {
     }
 
     $("authScreen").classList.remove("visible");
+    setStatus("● 로그인됨 · AI 개인 설정 불러오는 중");
+    await loadAIPersonalCustomization();
     setStatus("● 로그인됨 · 가족 정보 불러오는 중");
     try {
         await Promise.race([
@@ -1887,7 +1889,10 @@ async function checkAuth() {
         "예를 들어 이렇게 말해보세요:\n\n" +
         "• 1일부터 3일까지 여름휴가 추가해줘\n" +
         "• 매주 수요일 오후 3시에 정기 회의 추가해줘\n" +
-        "• 이번 달 일정 알려줘"
+        "• 이번 달 일정 알려줘\n" +
+        "• 내 화면을 밝은 파스텔톤으로 바꿔줘\n" +
+        "• 오늘의 일정 패널을 숨겨줘\n" +
+        "• 모든 사용자에게 적용할 디자인을 제안해줘"
     );
 }
 
@@ -2603,6 +2608,25 @@ async function submitGlobalCustomization(result) {
     });
     if (error) throw new Error("제안 전송 실패: " + error.message + "\\ncustomization_proposals 테이블이 생성되어 있는지 확인해 주세요.");
     return "전체 적용 제안을 관리자에게 보냈습니다. 승인되기 전까지 다른 사용자 화면에는 적용되지 않습니다.";
+}
+async function loadAIPersonalCustomization() {
+    if (!currentUser) return;
+    const { data, error } = await supabaseClient
+        .from("user_customizations")
+        .select("settings")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+    if (error) {
+        console.warn("개인 AI 설정을 불러오지 못했습니다. 로컬 설정을 유지합니다.", error);
+        applyAICustomization(validateAICustomization({
+            theme: localStorage.getItem(STORAGE.theme),
+            wallpaperColor: localStorage.getItem(STORAGE.wallpaperColor),
+            taskbarColor: localStorage.getItem(STORAGE.taskbarColor),
+            todayAgendaVisible: localStorage.getItem("windows11_today_agenda_visible") !== "false"
+        }));
+        return;
+    }
+    if (data?.settings) applyAICustomization(validateAICustomization(data.settings));
 }
 
 async function sendAI() {
