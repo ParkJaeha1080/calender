@@ -60,6 +60,7 @@ button,input,select{font:inherit}button{color:inherit;cursor:pointer}
    <div class="side-label">WORKSPACE</div>
    <button class="nav active" data-page="overview"><span class="nav-icon">⌂</span>대시보드</button>
    <button class="nav" data-page="feedback"><span class="nav-icon">📮</span>소리함 관리</button>
+   <button class="nav" data-page="aiProposals"><span class="nav-icon">✨</span>AI 기능 승인</button>
    <button class="nav" data-page="users"><span class="nav-icon">👥</span>회원 관리</button>
    <div class="side-label">SYSTEM</div>
    <button class="nav" data-page="settings"><span class="nav-icon">⚙️</span>설정 안내</button>
@@ -85,6 +86,18 @@ button,input,select{font:inherit}button{color:inherit;cursor:pointer}
      <div class="toolbar"><input id="feedbackSearch" class="field search" placeholder="제목 또는 내용 검색"><select id="category" class="field"><option value="">모든 종류</option><option>기능 제안</option><option>불편 사항</option><option>오류 신고</option><option>기타</option></select><select id="viewFilter" class="field"><option value="all">전체</option><option value="unread">미확인만</option><option value="read">확인한 의견</option></select></div>
      <div id="feedbackList"><div class="empty">의견을 불러오는 중...</div></div><div id="feedbackStatus" class="status"></div>
     </div>
+   </div>
+   <div id="aiProposalsPage" class="hidden">
+    <div class="page-head"><div><div class="page-title">AI 기능 승인</div><div class="page-desc">Gemini가 작성한 사용자 기능 요청을 검토하고 승인 또는 거절합니다.</div></div><button class="btn" id="refreshAIProposals">↻ 새로고침</button></div>
+    <div class="cards">
+     <div class="card"><div class="card-label">전체 제안</div><div class="card-value" id="aiProposalTotal">0</div></div>
+     <div class="card"><div class="card-label">검토 대기</div><div class="card-value" id="aiProposalPending">0</div></div>
+     <div class="card"><div class="card-label">승인됨</div><div class="card-value" id="aiProposalApproved">0</div></div>
+    </div>
+    <div class="panel"><div class="toolbar"><select id="aiProposalFilter" class="field"><option value="pending">검토 대기</option><option value="all">전체</option><option value="approved">승인됨</option><option value="rejected">거절됨</option></select></div>
+     <div id="aiProposalList"><div class="empty">AI 기능 제안을 불러오는 중...</div></div><div id="aiProposalStatus" class="status"></div>
+    </div>
+    <div class="panel"><div class="panel-title">승인 처리 안내</div><p class="status">승인은 해당 기능의 개발을 진행하기로 결정하는 단계입니다. 실제 새 코드가 필요한 기능은 코드를 검토·수정하고 GitHub Pages에 배포해야 전체 사용자에게 실제로 제공됩니다. AI가 생성한 임의 코드를 브라우저에서 자동 실행하지 않습니다.</p></div>
    </div>
    <div id="usersPage" class="hidden">
     <div class="page-head"><div><div class="page-title">회원 관리</div><div class="page-desc">가입 계정과 로그인 상태를 확인하고 계정 접근을 관리합니다.</div></div><button class="btn" id="refreshUsers">↻ 회원 새로고침</button></div>
@@ -121,10 +134,11 @@ function config(){try{return JSON.parse(localStorage.getItem(CFG)||"null")}catch
 function showApp(){ $("authScreen").classList.add("hidden");$("desktop").classList.remove("hidden");$("taskbar").classList.remove("hidden"); }
 function showPage(page){
  currentPage=page;
- ["overview","feedback","users","settings"].forEach(p=>$(p+"Page").classList.toggle("hidden",p!==page));
+ ["overview","feedback","aiProposals","users","settings"].forEach(p=>$(p+"Page").classList.toggle("hidden",p!==page));
  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
  if(page==="users"&&!users.length)loadUsers();
  if(page==="feedback")loadFeedback();
+ if(page==="aiProposals")loadAIProposals();
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.goto)));
@@ -191,6 +205,41 @@ async function setBan(userId,ban){
  try{await invokeAdmin({action:"set_ban",userId,ban});await loadUsers();setStatus("userStatus",user.email+" 계정 "+action+" 완료.")}
  catch(e){setStatus("userStatus","변경 실패: "+e.message,true)}
 }
+let aiProposals=[];
+async function loadAIProposals(){
+ if(!sb||!me)return;
+ setStatus("aiProposalStatus","AI 기능 제안을 불러오는 중...");
+ const {data,error}=await sb.from("ai_feature_proposals").select("id,user_id,title,description,implementation_plan,affected_areas,acceptance_criteria,status,reviewer_note,created_at,reviewed_at").order("created_at",{ascending:false}).limit(200);
+ if(error){setStatus("aiProposalStatus","불러오기 실패: "+error.message+" · AI_FEATURE_PROPOSALS.sql 실행 및 관리자 권한 정책을 확인하세요.",true);$("aiProposalList").innerHTML='<div class="empty">AI 기능 제안 테이블을 사용할 수 없습니다.</div>';return}
+ aiProposals=data||[];
+ $("aiProposalTotal").textContent=aiProposals.length;
+ $("aiProposalPending").textContent=aiProposals.filter(x=>x.status==="pending").length;
+ $("aiProposalApproved").textContent=aiProposals.filter(x=>x.status==="approved").length;
+ renderAIProposals();
+ setStatus("aiProposalStatus","마지막 확인: "+new Date().toLocaleTimeString("ko-KR"));
+}
+function renderAIProposals(){
+ const filter=$("aiProposalFilter").value;
+ const list=aiProposals.filter(x=>filter==="all"||x.status===filter);
+ if(!list.length){$("aiProposalList").innerHTML='<div class="empty">해당 상태의 AI 기능 제안이 없습니다.</div>';return}
+ $("aiProposalList").innerHTML=list.map(x=>{
+  const status=x.status==="approved"?"승인됨":x.status==="rejected"?"거절됨":"검토 대기";
+  const actions=x.status==="pending"?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary small" data-ai-approve="'+esc(x.id)+'">승인</button><button class="btn danger small" data-ai-reject="'+esc(x.id)+'">거절</button></div>':'<div class="status">처리일: '+esc(fmt(x.reviewed_at))+(x.reviewer_note?' · 관리자 메모: '+esc(x.reviewer_note):'')+'</div>';
+  return '<article class="item"><div class="item-top"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(fmt(x.created_at))+' · 요청자 '+esc(x.user_id)+'</div></div><span class="tag '+(x.status==="pending"?"new":x.status==="approved"?"admin":"banned")+'">'+status+'</span></div><div class="message"><b>요청 기능</b>\n'+esc(x.description)+'\n\n<b>구현 계획</b>\n'+esc(x.implementation_plan)+'\n\n<b>변경 대상</b>\n'+esc(x.affected_areas||"미지정")+'\n\n<b>완료 기준</b>\n'+esc(x.acceptance_criteria||"미지정")+'</div>'+actions+'</article>';
+ }).join("");
+ document.querySelectorAll("[data-ai-approve]").forEach(b=>b.addEventListener("click",()=>reviewAIProposal(b.dataset.aiApprove,"approved")));
+ document.querySelectorAll("[data-ai-reject]").forEach(b=>b.addEventListener("click",()=>reviewAIProposal(b.dataset.aiReject,"rejected")));
+}
+async function reviewAIProposal(id,status){
+ const item=aiProposals.find(x=>x.id===id);if(!item)return;
+ const label=status==="approved"?"승인":"거절";
+ if(!confirm("‘"+item.title+"’ 제안을 "+label+" 처리할까요?"))return;
+ setStatus("aiProposalStatus","처리 중...");
+ const {error}=await sb.from("ai_feature_proposals").update({status,reviewed_at:new Date().toISOString(),reviewed_by:me.id}).eq("id",id).eq("status","pending");
+ if(error){setStatus("aiProposalStatus","처리 실패: "+error.message,true);return}
+ await loadAIProposals();
+ setStatus("aiProposalStatus","제안을 "+label+" 처리했습니다. 실제 코드가 필요한 기능은 별도 개발·배포가 필요합니다.");
+}
 async function loadFeedback(){
  if(!sb||!me)return;setStatus("feedbackStatus","의견을 불러오는 중...");
  const {data,error}=await sb.from("calendar_feedback").select("id,user_id,category,title,message,created_at").order("created_at",{ascending:false}).limit(100);
@@ -234,6 +283,7 @@ $("loginBtn").addEventListener("click",login);$("password").addEventListener("ke
 $("logoutBtn").addEventListener("click",async()=>{if(poll)clearInterval(poll);await sb.auth.signOut();location.reload()});
 $("refreshAll").addEventListener("click",()=>Promise.all([loadFeedback(),loadUsers()]));
 $("refreshFeedback").addEventListener("click",loadFeedback);$("refreshUsers").addEventListener("click",loadUsers);
+$("refreshAIProposals").addEventListener("click",loadAIProposals);$("aiProposalFilter").addEventListener("change",renderAIProposals);
 ["feedbackSearch","category","viewFilter"].forEach(id=>$(id).addEventListener("input",renderFeedback));
 ["userSearch","userFilter"].forEach(id=>$(id).addEventListener("input",renderUsers));
 $("notifyBtn").addEventListener("click",async()=>{if(!("Notification"in window)){alert("이 브라우저는 알림을 지원하지 않습니다.");return}const p=await Notification.requestPermission();$("notifyBtn").textContent=p==="granted"?"🔔 알림 허용됨":"🔔 알림"});
