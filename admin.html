@@ -207,8 +207,20 @@ function renderFeedback(){
  $("totalCount").textContent=feedback.length;$("newCount").textContent=feedback.filter(x=>!read.has(x.id)).length;$("todayCount").textContent=feedback.filter(x=>new Date(x.created_at).toLocaleDateString("ko-KR")===today).length;
  const list=feedback.filter(x=>{const r=read.has(x.id);return(!q||(x.title+" "+x.message).toLowerCase().includes(q))&&(!cat||x.category===cat)&&(f==="all"||(f==="read"&&r)||(f==="unread"&&!r))});
  if(!list.length){$("feedbackList").innerHTML='<div class="empty">표시할 의견이 없습니다.</div>';return}
- $("feedbackList").innerHTML=list.map(x=>{const r=read.has(x.id);return '<article class="item"><div class="item-top"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(x.category)+' · '+esc(fmt(x.created_at))+' · '+esc(x.user_id)+'</div></div><span class="tag '+(r?'':'new')+'">'+(r?'확인함':'새 의견')+'</span></div><div class="message">'+esc(x.message)+'</div><div style="margin-top:12px"><button class="btn small" data-read="'+esc(x.id)+'">'+(r?'미확인으로 표시':'확인 완료')+'</button></div></article>'}).join("");
+ $("feedbackList").innerHTML=list.map(x=>{const r=read.has(x.id);return '<article class="item"><div class="item-top"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(x.category)+' · '+esc(fmt(x.created_at))+' · '+esc(x.user_id)+'</div></div><span class="tag '+(r?'':'new')+'">'+(r?'확인함':'새 의견')+'</span></div><div class="message">'+esc(x.message)+'</div><div style="margin-top:12px;display:flex;gap:7px;flex-wrap:wrap"><button class="btn small" data-read="'+esc(x.id)+'">'+(r?'미확인으로 표시':'확인 완료')+'</button><button class="btn small danger" data-delete-feedback="'+esc(x.id)+'">삭제</button></div></article>'}).join("");
  document.querySelectorAll("[data-read]").forEach(b=>b.addEventListener("click",()=>{const s=readSet(),id=b.dataset.read;s.has(id)?s.delete(id):s.add(id);saveRead(s);renderFeedback()}));
+ document.querySelectorAll("[data-delete-feedback]").forEach(b=>b.addEventListener("click",()=>deleteFeedback(b.dataset.deleteFeedback)));
+}
+async function deleteFeedback(id){
+ const item=feedback.find(x=>x.id===id);if(!item)return;
+ if(!confirm("이 소리함 의견을 삭제할까요? 삭제한 의견은 복구할 수 없습니다.\n\n"+(item.title||"제목 없음")))return;
+ setStatus("feedbackStatus","의견을 삭제하는 중...");
+ const {error}=await sb.from("calendar_feedback").delete().eq("id",id);
+ if(error){setStatus("feedbackStatus","삭제 실패: "+error.message,true);return}
+ const s=readSet();s.delete(id);saveRead(s);
+ feedback=feedback.filter(x=>x.id!==id);renderFeedback();
+ $("statFeedback").textContent=feedback.length;
+ setStatus("feedbackStatus","의견을 삭제했습니다.");
 }
 function notifyFeedback(x){if("Notification"in window&&Notification.permission==="granted")new Notification("새 소리함 의견",{body:x.title||"새 의견이 도착했습니다."})}
 function startPoll(){if(poll)clearInterval(poll);poll=setInterval(()=>{loadFeedback();if(currentPage==="users")loadUsers()},20000)}
