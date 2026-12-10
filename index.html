@@ -2627,14 +2627,17 @@ async function submitAIFeatureProposal(result) {
         "",
         "※ AI가 작성한 검토용 설계안이며, 실제 코드 변경이나 배포는 아직 이루어지지 않았습니다."
     ].join("\n").slice(0, 2900);
-    const { error } = await supabaseClient.from("calendar_feedback").insert([{
+    const { error } = await supabaseClient.from("ai_feature_proposals").insert([{
         user_id: currentUser.id,
-        category: "기능 제안",
         title,
-        message
+        description,
+        implementation_plan: plan,
+        affected_areas: areas,
+        acceptance_criteria: criteria,
+        status: "pending"
     }]);
-    if (error) throw new Error("기능 제안 전송 실패: " + error.message + "\nSupabase의 calendar_feedback 테이블과 INSERT 정책을 확인해 주세요.");
-    return "기능 제안이 관리자 페이지의 '소리함 관리'에 전달됐습니다. 관리자가 설계안을 검토한 뒤 실제 구현 여부를 결정합니다.";
+    if (error) throw new Error("AI 기능 제안 전송 실패: " + error.message + "\nSupabase SQL Editor에서 AI_FEATURE_PROPOSALS.sql을 먼저 실행해 주세요.");
+    return "기능 구현 제안이 관리자 페이지의 'AI 기능 승인'에 전달됐습니다. 승인 전에는 다른 사용자에게 적용되지 않습니다.";
 }
 
 async function loadAIPersonalCustomization() {
