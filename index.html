@@ -1892,7 +1892,8 @@ async function checkAuth() {
         "• 이번 달 일정 알려줘\n" +
         "• 내 화면을 밝은 파스텔톤으로 바꿔줘\n" +
         "• 오늘의 일정 패널을 숨겨줘\n" +
-        "• 모든 사용자에게 적용할 디자인을 제안해줘"
+        "• 모든 사용자에게 적용할 디자인을 제안해줘\\n" +
+        "• 일정 우선순위 기능을 추가하는 설계안을 만들어줘"
     );
 }
 
@@ -2609,6 +2610,33 @@ async function submitGlobalCustomization(result) {
     if (error) throw new Error("제안 전송 실패: " + error.message + "\\ncustomization_proposals 테이블이 생성되어 있는지 확인해 주세요.");
     return "전체 적용 제안을 관리자에게 보냈습니다. 승인되기 전까지 다른 사용자 화면에는 적용되지 않습니다.";
 }
+async function submitAIFeatureProposal(result) {
+    if (!currentUser) throw new Error("기능 제안을 보내려면 먼저 로그인해야 합니다.");
+    const title = String(result.proposalTitle || "AI 기능 제안").trim().slice(0, 120);
+    const description = String(result.featureDescription || result.explanation || "").trim();
+    const plan = String(result.implementationPlan || "").trim();
+    const areas = String(result.affectedAreas || "").trim();
+    const criteria = String(result.acceptanceCriteria || "").trim();
+    if (!description || !plan) throw new Error("AI가 기능 설명 또는 구현 계획을 충분히 만들지 못했습니다. 요청을 조금 더 구체적으로 입력해 주세요.");
+    const message = [
+        "[AI 기능 제안]",
+        "기능 설명: " + description,
+        "구현 계획: " + plan,
+        "변경 대상: " + (areas || "관리자 검토 후 결정"),
+        "완료 기준: " + (criteria || "관리자 검토 후 결정"),
+        "",
+        "※ AI가 작성한 검토용 설계안이며, 실제 코드 변경이나 배포는 아직 이루어지지 않았습니다."
+    ].join("\\n").slice(0, 2900);
+    const { error } = await supabaseClient.from("calendar_feedback").insert([{
+        user_id: currentUser.id,
+        category: "기능 제안",
+        title,
+        message
+    }]);
+    if (error) throw new Error("기능 제안 전송 실패: " + error.message + "\\nSupabase의 calendar_feedback 테이블과 INSERT 정책을 확인해 주세요.");
+    return "기능 제안이 관리자 페이지의 '소리함 관리'에 전달됐습니다. 관리자가 설계안을 검토한 뒤 실제 구현 여부를 결정합니다.";
+}
+
 async function loadAIPersonalCustomization() {
     if (!currentUser) return;
     const { data, error } = await supabaseClient
@@ -2668,7 +2696,7 @@ async function sendAI() {
 
 형식:
 {
-  "action": "chat" | "add_event" | "delete_event" | "customize_personal" | "propose_global",
+  "action": "chat" | "add_event" | "delete_event" | "customize_personal" | "propose_global" | "propose_feature",
   "message": "사용자에게 보여줄 답변",
   "events": [
     {
@@ -2683,6 +2711,10 @@ async function sendAI() {
   "eventId": "",
   "proposalTitle": "",
   "explanation": "",
+  "featureDescription": "",
+  "implementationPlan": "",
+  "affectedAreas": "",
+  "acceptanceCriteria": "",
   "settings": {
     "theme": "dark 또는 light",
     "wallpaperColor": "#RRGGBB",
@@ -2700,9 +2732,11 @@ async function sendAI() {
 3. 사용자가 내 화면/내 캘린더만 바꿔 달라고 하면 customize_personal을 사용한다.
 4. 사용자가 모든 사용자/가족 전체/서비스 전체에 적용해 달라고 하면 propose_global을 사용한다. 전체 적용은 즉시 하지 않고 관리자 검토 제안으로 제출한다.
 5. 커스터마이징 settings에는 실제로 바꿀 항목만 넣는다. theme은 dark/light, 색상은 #RRGGBB, todayAgendaVisible은 true/false만 허용한다.
-6. 사용자가 지원하지 않는 기능이나 임의 코드를 요청하면 코드를 만들었다고 주장하지 말고 chat으로 가능한 범위를 설명한다.
-7. 일반 질문은 chat, 일정 추가는 add_event, 삭제는 delete_event를 사용한다.
-8. JSON 외의 텍스트는 절대 출력 금지.
+6. 사용자가 새로운 앱 기능을 만들거나 기존 기능을 크게 바꾸어 달라고 요청하면 propose_feature를 사용한다. 기능 요청은 즉시 앱에 설치하지 않고 관리자 검토용 제안으로 제출한다.
+7. propose_feature일 때 proposalTitle은 짧은 기능명, featureDescription은 사용자 관점의 동작 설명, implementationPlan은 기존 앱 구조를 고려한 구현 단계, affectedAreas는 변경될 화면/기능, acceptanceCriteria는 완료 확인 기준을 구체적으로 작성한다. 코드를 실제로 배포했다고 말하지 않는다.
+8. 기능 요청이 모호하면 chat으로 한 가지 핵심 질문을 한다. 위험하거나 개인정보를 과도하게 수집하는 기능은 제안하지 않는다.
+9. 일반 질문은 chat, 일정 추가는 add_event, 삭제는 delete_event를 사용한다.
+10. JSON 외의 텍스트는 절대 출력 금지.
 `;
 
         const response = await fetch(
@@ -2734,6 +2768,12 @@ async function sendAI() {
         const result = JSON.parse(raw);
         const thinking = $("aiMessages").lastElementChild;
         if (thinking && thinking.textContent === "생각하는 중...") thinking.remove();
+
+        if (result.action === "propose_feature") {
+            const statusMessage = await submitAIFeatureProposal(result);
+            addAIMessage((result.message || "기능 설계안을 작성했습니다.") + "\\n" + statusMessage);
+            return;
+        }
 
         if (result.action === "customize_personal") {
             const settings = validateAICustomization(result.settings);
