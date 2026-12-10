@@ -2733,9 +2733,9 @@ async function sendAI() {
    - 단일 일정이면 startDate와 endDate를 동일하게 지정한다.
 2. 삭제 요청 시 action은 delete_event.
 3. 사용자가 내 화면/내 캘린더만 바꿔 달라고 하면 customize_personal을 사용한다.
-4. 사용자가 모든 사용자/가족 전체/서비스 전체에 적용해 달라고 하면 propose_global을 사용한다. 전체 적용은 즉시 하지 않고 관리자 검토 제안으로 제출한다.
-5. 커스터마이징 settings에는 실제로 바꿀 항목만 넣는다. theme은 dark/light, 색상은 #RRGGBB, todayAgendaVisible은 true/false만 허용한다.
-6. 사용자가 새로운 앱 기능을 만들거나 기존 기능을 크게 바꾸어 달라고 요청하면 propose_feature를 사용한다. 기능 요청은 즉시 앱에 설치하지 않고 관리자 검토용 제안으로 제출한다.
+4. 모든 사용자/가족 전체에 적용하는 요청이라도 먼저 요청 종류를 구분한다. 테마, 배경색, 작업 표시줄 색상, 오늘의 일정 패널 표시처럼 아래 settings로 표현 가능한 화면 설정만 propose_global로 제출한다.
+5. settings에는 실제로 바꿀 항목만 넣는다. theme은 dark/light, 색상은 #RRGGBB, todayAgendaVisible은 true/false만 허용한다. 새로운 기능 요청에 settings를 억지로 만들지 않는다.
+6. 사용자가 새 기능 추가, 버튼/화면/일정 동작 변경, 데이터 처리 로직 추가 등 실제 코드 변경이 필요한 요청을 하면 개인용인지 전체용인지와 관계없이 propose_feature를 사용한다. 기능 요청은 즉시 앱에 설치하지 않고 관리자 검토용 제안으로 제출한다.
 7. propose_feature일 때 proposalTitle은 짧은 기능명, featureDescription은 사용자 관점의 동작 설명, implementationPlan은 기존 앱 구조를 고려한 구현 단계, affectedAreas는 변경될 화면/기능, acceptanceCriteria는 완료 확인 기준을 구체적으로 작성한다. 코드를 실제로 배포했다고 말하지 않는다.
 8. 기능 요청이 모호하면 chat으로 한 가지 핵심 질문을 한다. 위험하거나 개인정보를 과도하게 수집하는 기능은 제안하지 않는다.
 9. 일반 질문은 chat, 일정 추가는 add_event, 삭제는 delete_event를 사용한다.
@@ -2790,7 +2790,22 @@ async function sendAI() {
         }
 
         if (result.action === "propose_global") {
-            const statusMessage = await submitGlobalCustomization(result);
+            const globalSettings = validateAICustomization(result.settings);
+            if (!Object.keys(globalSettings).length) {
+                // Gemini가 새 기능 요청을 전체 화면 설정으로 잘못 분류한 경우 기능 제안으로 안전하게 전환
+                const featureFallback = {
+                    ...result,
+                    proposalTitle: result.proposalTitle || "전체 사용자 기능 제안",
+                    featureDescription: result.featureDescription || result.explanation || text,
+                    implementationPlan: result.implementationPlan || "1. 기존 캘린더 코드와 데이터 구조를 검토합니다. 2. 요청 기능을 기존 UI 및 Supabase 구조에 맞게 구현합니다. 3. 권한과 기존 기능의 호환성을 테스트합니다. 4. 관리자 검토 후 배포합니다.",
+                    affectedAreas: result.affectedAreas || "캘린더 화면, AI 비서, 관련 데이터 및 관리자 페이지",
+                    acceptanceCriteria: result.acceptanceCriteria || "요청한 기능이 정상 작동하고 기존 일정·로그인 기능에 영향을 주지 않으며 모바일 화면에서도 동작해야 합니다."
+                };
+                const statusMessage = await submitAIFeatureProposal(featureFallback);
+                addAIMessage((result.message || "새 기능 요청으로 인식해 관리자 검토 제안으로 전환했습니다.") + "\\n" + statusMessage);
+                return;
+            }
+            const statusMessage = await submitGlobalCustomization({ ...result, settings: globalSettings });
             addAIMessage((result.message || "전체 적용 제안을 준비했습니다.") + "\\n" + statusMessage);
             return;
         }
