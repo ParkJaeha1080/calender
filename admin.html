@@ -209,7 +209,7 @@ let aiProposals=[];
 async function loadAIProposals(){
  if(!sb||!me)return;
  setStatus("aiProposalStatus","AI 기능 제안을 불러오는 중...");
- const {data,error}=await sb.from("ai_feature_proposals").select("id,user_id,title,description,implementation_plan,affected_areas,acceptance_criteria,status,reviewer_note,created_at,reviewed_at").order("created_at",{ascending:false}).limit(200);
+ const {data,error}=await sb.from("ai_feature_proposals").select("id,user_id,title,description,implementation_plan,affected_areas,acceptance_criteria,status,reviewer_note,created_at,reviewed_at,implementation_status,github_issue_url,github_pr_url,implementation_error").order("created_at",{ascending:false}).limit(200);
  if(error){setStatus("aiProposalStatus","불러오기 실패: "+error.message+" · AI_FEATURE_PROPOSALS.sql 실행 및 관리자 권한 정책을 확인하세요.",true);$("aiProposalList").innerHTML='<div class="empty">AI 기능 제안 테이블을 사용할 수 없습니다.</div>';return}
  aiProposals=data||[];
  $("aiProposalTotal").textContent=aiProposals.length;
@@ -224,8 +224,13 @@ function renderAIProposals(){
  if(!list.length){$("aiProposalList").innerHTML='<div class="empty">해당 상태의 AI 기능 제안이 없습니다.</div>';return}
  $("aiProposalList").innerHTML=list.map(x=>{
   const status=x.status==="approved"?"승인됨":x.status==="rejected"?"거절됨":"검토 대기";
+  const stages={awaiting_approval:"승인됨 · 작업 대기",queued:"GitHub 작업 대기",in_progress:"Gemini 구현 중",pr_ready:"PR 검토 대기",deployed:"배포 완료",blocked:"구현 오류"};
+  const impl=x.status==="approved"?(stages[x.implementation_status]||"승인됨 · 작업 대기"):"";
+  const prUrl=typeof x.github_pr_url==="string"&&x.github_pr_url.startsWith("https://github.com/")&&x.github_pr_url.includes("/pull/")?x.github_pr_url:"";
+  const issueUrl=typeof x.github_issue_url==="string"&&x.github_issue_url.startsWith("https://github.com/")&&x.github_issue_url.includes("/issues/")?x.github_issue_url:"";
+  const progress=x.status==="approved"?'<div class="status">자동 구현 상태: <b>'+esc(impl)+'</b>'+(issueUrl?' · <a href="'+esc(issueUrl)+'" target="_blank" rel="noopener">작업 이슈</a>':'')+(prUrl?' · <a href="'+esc(prUrl)+'" target="_blank" rel="noopener">Pull Request 검토</a>':'')+(x.implementation_error?'<div class="error">오류: '+esc(x.implementation_error)+'</div>':'')+'</div>':'';
   const actions=x.status==="pending"?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary small" data-ai-approve="'+esc(x.id)+'">승인</button><button class="btn danger small" data-ai-reject="'+esc(x.id)+'">거절</button></div>':'<div class="status">처리일: '+esc(fmt(x.reviewed_at))+(x.reviewer_note?' · 관리자 메모: '+esc(x.reviewer_note):'')+'</div>';
-  return '<article class="item"><div class="item-top"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(fmt(x.created_at))+' · 요청자 '+esc(x.user_id)+'</div></div><span class="tag '+(x.status==="pending"?"new":x.status==="approved"?"admin":"banned")+'">'+status+'</span></div><div class="message"><b>요청 기능</b>\n'+esc(x.description)+'\n\n<b>구현 계획</b>\n'+esc(x.implementation_plan)+'\n\n<b>변경 대상</b>\n'+esc(x.affected_areas||"미지정")+'\n\n<b>완료 기준</b>\n'+esc(x.acceptance_criteria||"미지정")+'</div>'+actions+'</article>';
+  return '<article class="item"><div class="item-top"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(fmt(x.created_at))+' · 요청자 '+esc(x.user_id)+'</div></div><span class="tag '+(x.status==="pending"?"new":x.status==="approved"?"admin":"banned")+'">'+status+'</span></div><div class="message"><b>요청 기능</b>\n'+esc(x.description)+'\n\n<b>구현 계획</b>\n'+esc(x.implementation_plan)+'\n\n<b>변경 대상</b>\n'+esc(x.affected_areas||"미지정")+'\n\n<b>완료 기준</b>\n'+esc(x.acceptance_criteria||"미지정")+'</div>'+progress+actions+'</article>';
  }).join("");
  document.querySelectorAll("[data-ai-approve]").forEach(b=>b.addEventListener("click",()=>reviewAIProposal(b.dataset.aiApprove,"approved")));
  document.querySelectorAll("[data-ai-reject]").forEach(b=>b.addEventListener("click",()=>reviewAIProposal(b.dataset.aiReject,"rejected")));
@@ -238,7 +243,7 @@ async function reviewAIProposal(id,status){
  const {error}=await sb.from("ai_feature_proposals").update({status,reviewed_at:new Date().toISOString(),reviewed_by:me.id}).eq("id",id).eq("status","pending");
  if(error){setStatus("aiProposalStatus","처리 실패: "+error.message,true);return}
  await loadAIProposals();
- setStatus("aiProposalStatus","제안을 "+label+" 처리했습니다. 실제 코드가 필요한 기능은 별도 개발·배포가 필요합니다.");
+ setStatus("aiProposalStatus",status==="approved"?"제안을 승인했습니다. 자동 구현 대기열에 등록되었습니다. GitHub Actions가 실행되면 구현 상태가 업데이트됩니다.":"제안을 거절했습니다.");
 }
 async function loadFeedback(){
  if(!sb||!me)return;setStatus("feedbackStatus","의견을 불러오는 중...");
