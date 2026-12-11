@@ -1,46 +1,32 @@
-name: Queue and implement approved AI UI proposals
+name: Queue approved AI feature proposals
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch:
   push:
     branches: ["main"]
     paths:
       - ".github/workflows/approved-ai-proposals.yml"
       - "scripts/queue-approved-ai-proposals.mjs"
-      - "scripts/generate-ai-ui-pr.mjs"
 
 permissions:
-  contents: write
+  contents: read
   issues: write
-  pull-requests: write
 
 concurrency:
   group: approved-ai-proposals
   cancel-in-progress: false
 
 jobs:
-  queue-and-generate:
+  queue:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Queue approved proposals as GitHub issues
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/queue-approved-ai-proposals.mjs
-
-      - name: Generate UI changes and open pull requests with Gemini
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-2.5-flash
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_BASE_BRANCH: main
-        run: node scripts/generate-ai-ui-pr.mjs
