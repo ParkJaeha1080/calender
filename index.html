@@ -1569,8 +1569,9 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
 <div class="form-row"><div class="form-label">Gemini API Key</div><input id="geminiKey" type="password" placeholder="Gemini API Key"></div></div>
 <div class="settings-section"><div class="settings-section-title">화면</div>
 <div class="form-row"><div class="form-label">테마</div><div class="settings-choice-row"><button class="btn" id="darkThemeButton">● 블랙</button><button class="btn" id="lightThemeButton">○ 화이트</button></div></div>
-<div class="form-row"><div class="form-label">배경화면 방식</div><div class="settings-choice-row"><button class="btn" id="wallpaperColorMode">단색</button><button class="btn" id="wallpaperImageMode">이미지</button></div></div>
+<div class="form-row"><div class="form-label">배경화면 방식</div><div class="settings-choice-row"><button class="btn" id="wallpaperColorMode">단색</button><button class="btn" id="wallpaperGradientMode">그라데이션</button><button class="btn" id="wallpaperImageMode">이미지</button></div></div>
 <div class="form-row" id="wallpaperColorRow"><div class="form-label">배경화면 색상</div><input id="wallpaperColor" type="color" value="#0f1115" class="color-input"></div>
+<div class="form-row" id="wallpaperGradientRow" style="display:none"><div class="form-label">그라데이션 색상</div><div class="settings-choice-row"><div><div class="settings-help">시작 색상</div><input id="gradientStart" type="color" value="#2563eb" class="color-input"></div><div><div class="settings-help">끝 색상</div><input id="gradientEnd" type="color" value="#7c3aed" class="color-input"></div></div><div class="form-row"><div class="form-label">방향</div><input id="gradientAngle" type="range" min="0" max="360" step="5" value="135"><div class="settings-help" id="gradientAngleLabel">135°</div></div><div class="settings-help">색상과 방향을 바꾸면 배경 미리보기에 바로 반영됩니다.</div></div>
 <div class="form-row" id="wallpaperImageRow"><div class="form-label">배경화면 사진</div><input id="wallpaperImage" type="file" accept="image/*"><div class="settings-help">선택한 사진은 이 브라우저에 저장됩니다.</div></div>
 <div class="form-row"><div class="form-label">작업표시줄 색상</div><input id="taskbarColor" type="color" value="#181b21" class="color-input"></div></div>
 <div class="settings-section"><div class="settings-section-title">계정</div><div class="modal-actions settings-account-actions"><button class="btn" id="logoutFromSettings">로그아웃</button></div></div>
@@ -1641,6 +1642,9 @@ const STORAGE = {
     wallpaperColor: "windows11_wallpaper_color",
     wallpaperImage: "windows11_wallpaper_image",
     wallpaperMode: "windows11_wallpaper_mode",
+    gradientStart: "windows11_gradient_start",
+    gradientEnd: "windows11_gradient_end",
+    gradientAngle: "windows11_gradient_angle",
     taskbarColor: "windows11_taskbar_color"
 };
 
@@ -3205,13 +3209,16 @@ let draftWallpaperMode = "color";
 
 function syncWallpaperModeButtons() {
     const isImage = draftWallpaperMode === "image";
-    $("wallpaperColorMode").textContent = isImage ? "○ 단색" : "● 단색";
+    const isGradient = draftWallpaperMode === "gradient";
+    $("wallpaperColorMode").textContent = !isImage && !isGradient ? "● 단색" : "○ 단색";
+    $("wallpaperGradientMode").textContent = isGradient ? "● 그라데이션" : "○ 그라데이션";
     $("wallpaperImageMode").textContent = isImage ? "● 이미지" : "○ 이미지";
-    $("wallpaperColorRow").style.display = isImage ? "none" : "block";
+    $("wallpaperColorRow").style.display = !isImage && !isGradient ? "block" : "none";
+    $("wallpaperGradientRow").style.display = isGradient ? "block" : "none";
     $("wallpaperImageRow").style.display = isImage ? "block" : "none";
 }
 function setWallpaperMode(mode) {
-    draftWallpaperMode = mode === "image" ? "image" : "color";
+    draftWallpaperMode = ["image", "gradient"].includes(mode) ? mode : "color";
     syncWallpaperModeButtons();
     applyAppearancePreview();
 }
@@ -3220,9 +3227,14 @@ function applyAppearancePreview() {
     const color=$("wallpaperColor")?.value||(theme==="light"?"#f5f6f8":"#0f1115");
     const taskbar=$("taskbarColor")?.value||(theme==="light"?"#ffffff":"#181b21");
     const image=localStorage.getItem(STORAGE.wallpaperImage)||"";
+    const start=$("gradientStart")?.value||localStorage.getItem(STORAGE.gradientStart)||"#2563eb";
+    const end=$("gradientEnd")?.value||localStorage.getItem(STORAGE.gradientEnd)||"#7c3aed";
+    const angle=Number($("gradientAngle")?.value||localStorage.getItem(STORAGE.gradientAngle)||135);
+    const wallpaper = draftWallpaperMode==="image"&&image ? "url("+JSON.stringify(image)+")" : draftWallpaperMode==="gradient" ? "linear-gradient("+angle+"deg, "+start+", "+end+")" : "none";
     document.documentElement.style.setProperty("--wallpaper-color",color);
-    document.documentElement.style.setProperty("--wallpaper-image",draftWallpaperMode==="image"&&image?'url("'+image+'")':"none");
+    document.documentElement.style.setProperty("--wallpaper-image",wallpaper);
     document.documentElement.style.setProperty("--taskbar-custom",taskbar);
+    if($("gradientAngleLabel")) $("gradientAngleLabel").textContent=angle+"°";
 }
 function applySavedAppearance() {
     const theme=localStorage.getItem(STORAGE.theme)||"dark";
@@ -3231,9 +3243,17 @@ function applySavedAppearance() {
     const taskbar=localStorage.getItem(STORAGE.taskbarColor)||(theme==="light"?"#ffffff":"#181b21");
     const image=localStorage.getItem(STORAGE.wallpaperImage)||"";
     draftWallpaperMode=localStorage.getItem(STORAGE.wallpaperMode)||"color";
+    const start=localStorage.getItem(STORAGE.gradientStart)||"#2563eb";
+    const end=localStorage.getItem(STORAGE.gradientEnd)||"#7c3aed";
+    const angle=Number(localStorage.getItem(STORAGE.gradientAngle)||135);
+    const wallpaper = draftWallpaperMode==="image"&&image ? "url("+JSON.stringify(image)+")" : draftWallpaperMode==="gradient" ? "linear-gradient("+angle+"deg, "+start+", "+end+")" : "none";
     document.documentElement.style.setProperty("--wallpaper-color",color);
-    document.documentElement.style.setProperty("--wallpaper-image",draftWallpaperMode==="image"&&image?'url("'+image+'")':"none");
+    document.documentElement.style.setProperty("--wallpaper-image",wallpaper);
     document.documentElement.style.setProperty("--taskbar-custom",taskbar);
+    if($("gradientStart")) $("gradientStart").value=start;
+    if($("gradientEnd")) $("gradientEnd").value=end;
+    if($("gradientAngle")) $("gradientAngle").value=angle;
+    if($("gradientAngleLabel")) $("gradientAngleLabel").textContent=angle+"°";
     if($("wallpaperColor")) $("wallpaperColor").value=color;
     if($("taskbarColor")) $("taskbarColor").value=taskbar;
     if($("wallpaperColorMode")) syncWallpaperModeButtons();
@@ -3255,6 +3275,9 @@ function saveAppearance(){
     localStorage.setItem(STORAGE.theme,document.documentElement.dataset.theme==="light"?"light":"dark");
     localStorage.setItem(STORAGE.wallpaperColor,$("wallpaperColor").value);
     localStorage.setItem(STORAGE.wallpaperMode,draftWallpaperMode);
+    localStorage.setItem(STORAGE.gradientStart,$("gradientStart").value);
+    localStorage.setItem(STORAGE.gradientEnd,$("gradientEnd").value);
+    localStorage.setItem(STORAGE.gradientAngle,String($("gradientAngle").value));
     localStorage.setItem(STORAGE.taskbarColor,$("taskbarColor").value);
     applySavedAppearance();
 }
@@ -3370,8 +3393,12 @@ $("lightThemeButton").addEventListener("click",()=>{
     applyAppearancePreview();
 });
 $("wallpaperColorMode").addEventListener("click",()=>setWallpaperMode("color"));
+$("wallpaperGradientMode").addEventListener("click",()=>setWallpaperMode("gradient"));
 $("wallpaperImageMode").addEventListener("click",()=>setWallpaperMode("image"));
 $("wallpaperColor").addEventListener("input",applyAppearancePreview);
+$("gradientStart").addEventListener("input",applyAppearancePreview);
+$("gradientEnd").addEventListener("input",applyAppearancePreview);
+$("gradientAngle").addEventListener("input",applyAppearancePreview);
 $("taskbarColor").addEventListener("input",applyAppearancePreview);
 $("logoutFromSettings").addEventListener("click",async()=>{await supabaseClient.auth.signOut();location.reload()});
 $("settingsTask").addEventListener("click",openSettings);
