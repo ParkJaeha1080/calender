@@ -5,7 +5,7 @@
   const KEY_STORAGE = "calendar_openrouter_key_session";
   const MODEL_STORAGE = "calendar_openrouter_model_v1";
   const API = "https://openrouter.ai/api/v1";
-  let models = [];
+  let models = [{ id: "openrouter/free", name: "OpenRouter 무료 자동 선택", provider: "OpenRouter" }];
 
   function getApiKey() {
     return sessionStorage.getItem(KEY_STORAGE) || "";
