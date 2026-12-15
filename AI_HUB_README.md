@@ -20,3 +20,7 @@ AI Hub is a static, browser-local AI playground. It uses WebLLM/WebGPU so it doe
 - Calendar: repository root.
 
 The GitHub Actions Pages workflow publishes the repository root, including this folder.
+
+
+## Deployment
+A push to `main` triggers `.github/workflows/static.yml`, which publishes the entire repository to GitHub Pages. Open the repository's **Settings → Pages** and make sure the build source is **GitHub Actions**. The AI Hub page lives at `/calender/ai-hub/` under the Pages domain.
