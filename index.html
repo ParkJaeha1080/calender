@@ -1370,10 +1370,17 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
     <div class="window-content">
         <div class="ai-layout">
             <div class="ai-model-bar">
-                <label for="aiModelSelect">AI 모델</label>
-                <select id="aiModelSelect"></select>
-                <span id="aiModelStatus">무료 로컬 AI · 첫 실행 시 모델 다운로드</span>
-                <a href="https://parkjaeha1080.github.io/ai-hub/" target="_blank" rel="noopener">AI Hub 열기 ↗</a>
+                <label for="aiModelSelect">무료 AI 모델</label>
+                <select id="aiModelSelect"><option>무료 모델 목록 불러오는 중...</option></select>
+                <button class="btn" id="refreshAIModels" type="button">목록 새로고침</button>
+                <span id="aiModelStatus">OpenRouter 무료 모델만 표시합니다.</span>
+            </div>
+            <div class="ai-model-bar" style="margin-top:-4px">
+                <label for="openRouterKey">OpenRouter 키</label>
+                <input id="openRouterKey" type="password" autocomplete="off" placeholder="사용자 본인의 API 키" style="flex:1;min-width:150px">
+                <button class="btn" id="saveOpenRouterKey" type="button">이 기기에 저장</button>
+                <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">키 발급 ↗</a>
+                <span style="flex-basis:100%">키는 이 브라우저 세션에만 보관되며 GitHub에 올라가지 않습니다. 무료 모델만 요청합니다.</span>
             </div>
             <div class="ai-messages" id="aiMessages"></div>
             <div class="ai-input">
@@ -2676,20 +2683,41 @@ async function loadAIPersonalCustomization() {
     if (data?.settings) applyAICustomization(validateAICustomization(data.settings));
 }
 
-function setupAIModelSelector() {
+async function setupAIModelSelector() {
     const select = $("aiModelSelect");
     if (!select || !window.AIHub) return;
-    select.innerHTML = window.AIHub.models.map(model =>
-        '<option value="' + model.id + '">' + model.name + '</option>'
-    ).join("");
-    select.value = window.AIHub.getSelectedModel();
-    $("aiModelStatus").textContent = navigator.gpu
-        ? "무료 로컬 AI · 첫 실행 시 모델 다운로드"
-        : "이 브라우저는 WebGPU를 지원하지 않을 수 있습니다.";
+    const keyInput = $("openRouterKey");
+    if (keyInput) keyInput.value = window.AIHub.getApiKey();
+    $("saveOpenRouterKey")?.addEventListener("click", () => {
+        window.AIHub.setApiKey(keyInput.value);
+        $("aiModelStatus").textContent = keyInput.value.trim()
+            ? "API 키를 이 브라우저 세션에 저장했습니다."
+            : "API 키를 지웠습니다.";
+    });
     select.addEventListener("change", () => {
         window.AIHub.setSelectedModel(select.value);
-        $("aiModelStatus").textContent = "선택됨 · 처음 사용 시 모델을 다운로드합니다.";
+        $("aiModelStatus").textContent = "선택됨 · 무료 모델만 사용합니다.";
     });
+    $("refreshAIModels")?.addEventListener("click", refreshAIModelList);
+    await refreshAIModelList();
+}
+
+async function refreshAIModelList() {
+    const select = $("aiModelSelect");
+    const status = $("aiModelStatus");
+    if (!select || !window.AIHub) return;
+    if (status) status.textContent = "무료 모델 목록 확인 중...";
+    try {
+        const models = await window.AIHub.loadModels();
+        select.innerHTML = models.map(model =>
+            '<option value="' + escapeHTML(model.id) + '">' + escapeHTML(model.name) + '</option>'
+        ).join("");
+        select.value = window.AIHub.getSelectedModel();
+        if (status) status.textContent = models.length + "개 무료 모델 · 유료 모델 제외";
+    } catch (error) {
+        select.innerHTML = '<option value="openrouter/free">OpenRouter 무료 자동 선택</option>';
+        if (status) status.textContent = "목록 갱신 실패: " + error.message;
+    }
 }
 
 async function sendAI() {
@@ -2795,7 +2823,7 @@ async function sendAI() {
         if (result.action === "propose_global") {
             const globalSettings = validateAICustomization(result.settings);
             if (!Object.keys(globalSettings).length) {
-                // Gemini가 새 기능 요청을 전체 화면 설정으로 잘못 분류한 경우 기능 제안으로 안전하게 전환
+                // AI 모델이 새 기능 요청을 전체 화면 설정으로 잘못 분류한 경우 기능 제안으로 안전하게 전환
                 const featureFallback = {
                     ...result,
                     proposalTitle: result.proposalTitle || "전체 사용자 기능 제안",
