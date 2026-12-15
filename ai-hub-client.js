@@ -1,68 +1,87 @@
-/* AI Hub shared browser-local inference client.
-   No provider API key or server is required. Inference runs on the visitor's device. */
+/* Calendar AI client: OpenRouter free-only models.
+   API keys are stored only in this browser's sessionStorage and are never committed. */
 (function () {
   "use strict";
-  const MODELS = [
-    { id: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC", name: "Qwen 2.5 0.5B · 가벼움" },
-    { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", name: "Llama 3.2 1B" },
-    { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", name: "Qwen 2.5 1.5B · 고성능" }
-  ];
-  const STORAGE_KEY = "aihub_local_model_v1";
-  let engine = null;
-  let loadedModel = "";
-  let loading = null;
+  const KEY_STORAGE = "calendar_openrouter_key_session";
+  const MODEL_STORAGE = "calendar_openrouter_model_v1";
+  const API = "https://openrouter.ai/api/v1";
+  let models = [];
 
+  function getApiKey() {
+    return sessionStorage.getItem(KEY_STORAGE) || "";
+  }
+  function setApiKey(key) {
+    if (key) sessionStorage.setItem(KEY_STORAGE, key.trim());
+    else sessionStorage.removeItem(KEY_STORAGE);
+  }
   function getSelectedModel() {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return MODELS.some(m => m.id === saved) ? saved : MODELS[0].id;
+    const saved = localStorage.getItem(MODEL_STORAGE);
+    return models.some(m => m.id === saved) ? saved : (models[0]?.id || "openrouter/free");
   }
   function setSelectedModel(id) {
-    if (!MODELS.some(m => m.id === id)) throw new Error("지원하지 않는 모델입니다.");
-    localStorage.setItem(STORAGE_KEY, id);
+    if (!models.some(m => m.id === id)) throw new Error("무료 모델 목록에 없는 모델입니다.");
+    localStorage.setItem(MODEL_STORAGE, id);
   }
-  async function ensureEngine(modelId, onProgress) {
-    if (!navigator.gpu) {
-      throw new Error("이 브라우저에서 WebGPU를 사용할 수 없습니다. 최신 Chrome/Edge에서 다시 시도하거나 WebGPU 지원 기기를 사용해 주세요.");
-    }
-    if (engine && loadedModel === modelId) return engine;
-    if (loading) await loading;
-    if (engine && loadedModel === modelId) return engine;
-    loading = (async () => {
-      if (engine) {
-        try { await engine.unload(); } catch (_) {}
-        engine = null;
-        loadedModel = "";
-      }
-      if (onProgress) onProgress("AI 엔진 불러오는 중...");
-      const webllm = await import("https://esm.run/@mlc-ai/web-llm");
-      engine = await webllm.CreateMLCEngine(modelId, {
-        initProgressCallback: report => {
-          if (onProgress && report && report.text) onProgress(report.text);
-        }
-      });
-      loadedModel = modelId;
-    })();
-    try { await loading; } finally { loading = null; }
-    return engine;
+  async function loadModels() {
+    const response = await fetch(API + "/models", { headers: { "Accept": "application/json" } });
+    if (!response.ok) throw new Error("무료 모델 목록을 불러오지 못했습니다. (" + response.status + ")");
+    const data = await response.json();
+    const free = (data.data || []).filter(m =>
+      typeof m.id === "string" &&
+      m.id.endsWith(":free") &&
+      m.pricing &&
+      Number(m.pricing.prompt) === 0 &&
+      Number(m.pricing.completion) === 0 &&
+      (!m.architecture?.output_modalities || m.architecture.output_modalities.includes("text"))
+    ).map(m => ({ id: m.id, name: (m.name || m.id) + " · 무료", provider: "OpenRouter" }));
+    free.sort((a, b) => a.name.localeCompare(b.name));
+    models = [{ id: "openrouter/free", name: "OpenRouter 무료 자동 선택", provider: "OpenRouter" }, ...free];
+    return models.slice();
   }
   async function chat(prompt, options) {
     options = options || {};
-    const modelId = options.model || getSelectedModel();
-    const activeEngine = await ensureEngine(modelId, options.onProgress);
-    if (options.onProgress) options.onProgress("답변 생성 중...");
-    const result = await activeEngine.chat.completions.create({
-      messages: [{ role: "user", content: String(prompt) }],
-      temperature: options.temperature == null ? 0.7 : options.temperature,
-      max_tokens: options.max_tokens || 900
+    const key = getApiKey();
+    if (!key) throw new Error("OpenRouter API 키를 먼저 입력하고 저장해 주세요.");
+    const model = options.model || getSelectedModel();
+    if (model !== "openrouter/free" && !models.some(m => m.id === model && m.id.endsWith(":free"))) {
+      throw new Error("유료이거나 확인되지 않은 모델은 사용할 수 없습니다.");
+    }
+    if (model === "openrouter/free" && !models.some(m => m.id === model)) {
+      throw new Error("무료 모델 목록을 먼저 새로고침해 주세요.");
+    }
+    if (options.onProgress) options.onProgress("OpenRouter 무료 모델에 연결 중...");
+    const response = await fetch(API + "/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": location.origin,
+        "X-Title": "Family Calendar AI Assistant"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: String(prompt) }],
+        temperature: options.temperature == null ? 0.2 : options.temperature,
+        max_tokens: options.max_tokens || 1200
+      })
     });
-    return result.choices && result.choices[0] && result.choices[0].message
-      ? result.choices[0].message.content : "";
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = payload.error?.message || ("요청 실패 (" + response.status + ")");
+      throw new Error(message + (response.status === 429 ? " · 무료 모델 사용량 제한일 수 있습니다." : ""));
+    }
+    const answer = payload.choices?.[0]?.message?.content;
+    if (typeof answer !== "string" || !answer.trim()) throw new Error("AI 응답이 비어 있습니다.");
+    if (options.onProgress) options.onProgress("답변을 받았습니다.");
+    return answer;
   }
   window.AIHub = {
-    models: MODELS,
+    get models() { return models; },
+    loadModels,
+    getApiKey,
+    setApiKey,
     getSelectedModel,
     setSelectedModel,
-    chat,
-    supportsWebGPU: () => !!navigator.gpu
+    chat
   };
 })();
