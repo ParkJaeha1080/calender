@@ -1590,6 +1590,13 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
 <div class="form-row"><div class="form-label">Supabase URL</div><input id="supabaseUrl" placeholder="https://xxxxxxxx.supabase.co"></div>
 <div class="form-row"><div class="form-label">Publishable / Anon Key</div><input id="supabaseKey" type="password" placeholder="sb_publishable_... 또는 anon key"></div>
 <div class="form-row"><div class="form-label">AI</div><div class="settings-help">AI 비서는 AI Hub의 무료 로컬 모델을 사용합니다. API Key가 필요하지 않으며, 브라우저가 WebGPU를 지원해야 합니다.</div></div></div>
+<div class="settings-section">
+<div class="settings-section-title">🏠 Google Home / Nest Hub 연동</div>
+<div class="form-row"><div class="form-label">Google OAuth Client ID</div><input id="googleClientId" type="text" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com"><div class="settings-help">Google Cloud에서 만든 웹 애플리케이션 OAuth 클라이언트 ID를 입력하세요. 이 값은 공개 식별자이며 이 브라우저에 저장됩니다.</div></div>
+<div class="settings-choice-row"><button class="btn" id="googleConnect" type="button">Google 계정 연결</button><button class="btn primary" id="googleSync" type="button">일정 동기화</button><button class="btn" id="googleDisconnect" type="button">연결 해제</button></div>
+<div class="settings-help" id="googleCalendarStatus" role="status">Google Calendar 연결 상태를 확인 중...</div>
+<div class="settings-help">Google Home 음성 일정은 Google Calendar에 저장됩니다. 여기서 동기화하면 사이트에도 반영됩니다. Nest Hub는 연결된 Google Calendar의 일별/주별 일정을 표시합니다. 일정 삭제 동기화는 아직 지원하지 않습니다.</div>
+</div>
 <div class="settings-section"><div class="settings-section-title">화면</div>
 <div class="form-row"><div class="form-label">테마</div><div class="settings-choice-row"><button class="btn" id="darkThemeButton">● 블랙</button><button class="btn" id="lightThemeButton">○ 화이트</button></div></div>
 <div class="form-row"><div class="form-label">배경화면 방식</div><div class="settings-choice-row"><button class="btn" id="wallpaperColorMode">단색</button><button class="btn" id="wallpaperImageMode">이미지</button></div></div>
@@ -3489,8 +3496,16 @@ async function boot() {
     }
 }
 
+window.CalendarApp = {
+    get supabase() { return supabaseClient; },
+    get user() { return currentUser; },
+    get events() { return events; },
+    reloadEvents: loadEvents
+};
+
 boot();
 
 </script>
+<script src="./google-calendar.js"></script>
 </body>
 </html>
