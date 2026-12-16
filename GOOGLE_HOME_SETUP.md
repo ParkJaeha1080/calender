@@ -6,8 +6,8 @@
 
 1. Supabase SQL Editor에서 `google-calendar-sync.sql` 전체를 실행합니다.
 2. Google Cloud 프로젝트에서 Google Calendar API를 활성화합니다.
-3. OAuth 클라이언트 ID(Web application)를 만들고 승인된 JavaScript origin에 GitHub Pages 사이트 주소를 추가합니다.
-4. OAuth 동의 화면을 설정하고, 테스트 모드라면 본인 Google 계정을 테스트 사용자로 추가합니다.
+3. OAuth 클라이언트 ID(Web application)를 만들고 승인된 JavaScript origin에 `https://parkjaeha1080.github.io`를 추가합니다. 사이트에 별도 사용자 지정 도메인을 연결했다면 그 도메인의 origin도 추가합니다. 경로(`/calender/`)는 origin에 넣지 않습니다.
+4. OAuth 동의 화면을 설정하고 Google Calendar API를 활성화합니다. 테스트 모드라면 본인 Google 계정을 테스트 사용자로 추가합니다.
 5. 사이트 설정의 Google Home 연동 영역에 OAuth Client ID를 입력하고 저장한 뒤 Google 계정 연결을 누릅니다.
 6. 동기화 버튼을 눌러 기존 Google 일정과 사이트 일정을 동기화합니다.
 
