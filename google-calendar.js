@@ -56,8 +56,10 @@
     });
   }
 
-  async function requestToken(prompt) {
-    await loadIdentityScript();
+  function requestToken(prompt) {
+    if (!window.google?.accounts?.oauth2) {
+      return Promise.reject(new Error("Google 로그인 라이브러리가 아직 준비되지 않았습니다. 잠시 후 다시 눌러 주세요."));
+    }
     createTokenClient();
     return new Promise((resolve, reject) => {
       tokenClient.callback = response => {
@@ -275,13 +277,14 @@
     setStatus("동기화 완료 · Google에서 " + imported + "개 가져옴 · 사이트에서 " + pushed.created + "개 추가 / " + pushed.updated + "개 갱신");
   }
 
-  async function connect() {
+  function connect() {
     const id = $("googleClientId")?.value.trim();
-    if (!id) throw new Error("Google OAuth 클라이언트 ID를 입력해 주세요.");
+    if (!id) return Promise.reject(new Error("Google OAuth 클라이언트 ID를 입력해 주세요."));
     localStorage.setItem(CLIENT_ID_KEY, id);
     setStatus("Google 계정 연결 승인 대기 중...");
-    await requestToken("consent");
-    setStatus("Google 계정 연결됨 · 이제 동기화할 수 있습니다.");
+    return requestToken("consent").then(() => {
+      setStatus("Google 계정 연결됨 · 이제 동기화할 수 있습니다.");
+    });
   }
 
   function setup() {
@@ -293,8 +296,10 @@
       catch (error) { console.error(error); setStatus("연결 실패: " + error.message); alert(error.message); }
     });
     $("googleSync")?.addEventListener("click", async () => {
-      try { await syncAll(); }
-      catch (error) { console.error(error); setStatus("동기화 실패: " + error.message); alert(error.message); }
+      try {
+        if (!accessToken || Date.now() >= tokenExpiresAt) await requestToken("");
+        await syncAll();
+      } catch (error) { console.error(error); setStatus("동기화 실패: " + error.message); alert(error.message); }
     });
     $("googleDisconnect")?.addEventListener("click", () => {
       if (accessToken && window.google?.accounts?.oauth2) {
@@ -305,6 +310,10 @@
       setStatus("연결 해제됨 · 사이트와 Google 계정의 기존 일정은 삭제되지 않습니다.");
     });
     setStatus(clientId() ? "OAuth Client ID 저장됨 · Google 계정을 연결해 주세요." : "Google OAuth Client ID를 설정해 주세요.");
+    loadIdentityScript().catch(error => {
+      console.warn(error);
+      setStatus("Google 로그인 라이브러리 로드 실패 · 인터넷 연결을 확인해 주세요.");
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setup, { once: true });
