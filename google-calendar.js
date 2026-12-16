@@ -248,6 +248,14 @@
       const body = localToGoogleEvent(event);
       const link = byLocalId.get(String(event.id));
       if (link) {
+        // Preserve the Google event's original duration because the site schema stores only its start time.
+        const existing = await googleRequest("/calendars/primary/events/" + encodeURIComponent(link.google_event_id));
+        if (existing.start?.dateTime && existing.end?.dateTime && body.start?.dateTime) {
+          const duration = new Date(existing.end.dateTime).getTime() - new Date(existing.start.dateTime).getTime();
+          if (Number.isFinite(duration) && duration > 0) {
+            body.end.dateTime = new Date(new Date(body.start.dateTime).getTime() + duration).toISOString();
+          }
+        }
         await googleRequest("/calendars/primary/events/" + encodeURIComponent(link.google_event_id), {
           method: "PATCH",
           body: JSON.stringify(body)
