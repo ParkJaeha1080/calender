@@ -47,7 +47,8 @@
       .map(model => ({
         id: model.id,
         name: (model.name || model.id) + " · 무료",
-        provider: "OpenRouter"
+        provider: "OpenRouter",
+        reasoning: model.reasoning || null
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -66,8 +67,21 @@
         { role: "user", content: String(prompt) }
       ],
       temperature: options.temperature == null ? 0.2 : options.temperature,
-      max_tokens: options.max_tokens || 2000
+      max_tokens: options.max_tokens || 4000
     };
+
+    // 추론형 모델이 출력 한도를 내부 추론에 모두 쓰지 않도록 추론량을 낮춘다.
+    const modelInfo = models.find(item => item.id === model);
+    const reasoning = modelInfo?.reasoning;
+    if (reasoning?.supports_max_tokens) {
+      body.reasoning = { max_tokens: 512, exclude: true };
+    } else if (Array.isArray(reasoning?.supported_efforts)) {
+      const effort = ["minimal", "low", "medium"].find(level =>
+        reasoning.supported_efforts.includes(level)
+      );
+      if (effort) body.reasoning = { effort, exclude: true };
+    }
+
     if (jsonMode) body.response_format = { type: "json_object" };
 
     const response = await fetch(API + "/chat/completions", {
@@ -122,9 +136,13 @@
     if (!result.text) {
       const finish = result.choice?.finish_reason || "알 수 없음";
       const refusal = result.message?.refusal;
+      const usage = result.payload?.usage;
+      const reasoningTokens = usage?.completion_tokens_details?.reasoning_tokens;
       const detail = refusal
         ? "모델 거부 응답: " + refusal
-        : "종료 사유: " + finish + ". 선택한 무료 모델이 답변 본문을 반환하지 않았습니다. 다른 무료 모델을 선택해 다시 시도해 주세요.";
+        : "종료 사유: " + finish +
+          (reasoningTokens != null ? " (추론 토큰 " + reasoningTokens + ")" : "") +
+          ". 모델이 출력 한도를 소진했거나 답변 본문을 반환하지 않았습니다. 추론량을 낮추고 출력 한도를 늘려 다시 시도해 주세요.";
       throw new Error("OpenRouter 응답 본문이 비어 있습니다. " + detail);
     }
 
