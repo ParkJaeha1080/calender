@@ -78,12 +78,12 @@ async function requestModel(systemPrompt, requestData) {
   const messageContent = payload.choices?.[0]?.message?.content;
   return {
     content: typeof messageContent === "string" ? messageContent :
-      Array.isArray(messageContent) ? messageContent.map(part => typeof part?.text === "string" ? part.text : "").join("\\n") : "",
+      Array.isArray(messageContent) ? messageContent.map(part => typeof part?.text === "string" ? part.text : "").join("\n") : "",
     finishReason: payload.choices?.[0]?.finish_reason || "unknown"
   };
 }
 function parseModelJson(text) {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "").trim();
+  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
   try { return JSON.parse(cleaned); } catch {}
   const start = cleaned.indexOf("{");
   if (start >= 0) {
@@ -92,7 +92,7 @@ function parseModelJson(text) {
       const ch = cleaned[i];
       if (quoted) {
         if (escaped) escaped = false;
-        else if (ch === "\\\\") escaped = true;
+        else if (ch === "\\") escaped = true;
         else if (ch === '"') quoted = false;
       } else if (ch === '"') quoted = true;
       else if (ch === "{") depth++;
@@ -118,7 +118,7 @@ if (!result || responseData.finishReason === "length") {
     "Edge Function must use Deno.env.get for Supabase configuration, validate inputs, handle GET/POST/PATCH/DELETE only as appropriate, and never hardcode secrets.",
     "Do not assume an existing Supabase folder or configuration; use only the supplied repository context.",
     "Keep the patch concise. Do not include full files outside the diff. If unable, return empty patch and a concise reason."
-  ].join("\\n");
+  ].join("\n");
   const backendContext = {};
   for (const [path, value] of Object.entries(sourceFiles)) {
     if (path.startsWith("supabase/") || path === "README.md" || path === "package.json") backendContext[path] = value.slice(0, 12000);
