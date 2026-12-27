@@ -1373,14 +1373,14 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
                 <label for="aiModelSelect">Gemini 모델</label>
                 <select id="aiModelSelect"><option>무료 모델 목록 불러오는 중...</option></select>
                 <button class="btn" id="refreshAIModels" type="button">목록 새로고침</button>
-                <span id="aiModelStatus">Gemini API 모델을 사용합니다.</span>
+                <span id="aiModelStatus">OpenRouter 무료 모델을 사용합니다.</span>
             </div>
             <div class="ai-model-bar" style="margin-top:-4px">
-                <label for="openRouterKey">Gemini API 키</label>
-                <input id="openRouterKey" type="password" autocomplete="off" placeholder="Google AI Studio API 키" style="flex:1;min-width:150px">
+                <label for="openRouterKey">OpenRouter API 키</label>
+                <input id="openRouterKey" type="password" autocomplete="off" placeholder="OpenRouter API 키" style="flex:1;min-width:150px">
                 <button class="btn" id="saveOpenRouterKey" type="button">이 기기에 저장</button>
-                <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini API 키 발급 ↗</a>
-                <span style="flex-basis:100%">키는 이 브라우저 세션에만 보관되며 GitHub에 올라가지 않습니다. Google Gemini API로 직접 요청합니다.</span>
+                <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter API 키 발급 ↗</a>
+                <span style="flex-basis:100%">키는 이 브라우저 세션에만 보관되며 GitHub에 올라가지 않습니다. OpenRouter API로 직접 요청합니다.</span>
             </div>
             <div class="ai-messages" id="aiMessages"></div>
             <div class="ai-input">
@@ -1589,7 +1589,7 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
 <div class="settings-section"><div class="settings-section-title">연결 설정</div>
 <div class="form-row"><div class="form-label">Supabase URL</div><input id="supabaseUrl" placeholder="https://xxxxxxxx.supabase.co"></div>
 <div class="form-row"><div class="form-label">Publishable / Anon Key</div><input id="supabaseKey" type="password" placeholder="sb_publishable_... 또는 anon key"></div>
-<div class="form-row"><div class="form-label">AI</div><div class="settings-help">AI 비서는 Google Gemini API를 사용합니다. Gemini API 키를 AI 비서 창에 입력하면 됩니다.</div></div></div>
+<div class="form-row"><div class="form-label">AI</div><div class="settings-help">AI 비서는 OpenRouter API를 사용합니다. OpenRouter API 키를 AI 비서 창에 입력하면 됩니다.</div></div></div>
 <div class="settings-section">
 <div class="settings-section-title">🏠 Google Home / Nest Hub 연동</div>
 <div class="form-row"><div class="form-label">Google OAuth Client ID</div><input id="googleClientId" type="text" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com"><div class="settings-help">Google Cloud에서 만든 웹 애플리케이션 OAuth 클라이언트 ID를 입력하세요. 이 값은 공개 식별자이며 이 브라우저에 저장됩니다.</div></div>
@@ -2704,7 +2704,7 @@ async function setupAIModelSelector() {
     });
     select.addEventListener("change", () => {
         window.AIHub.setSelectedModel(select.value);
-        $("aiModelStatus").textContent = "선택됨 · Google Gemini";
+        $("aiModelStatus").textContent = "선택됨 · OpenRouter";
     });
     $("refreshAIModels")?.addEventListener("click", refreshAIModelList);
     await refreshAIModelList();
@@ -2723,9 +2723,9 @@ async function refreshAIModelList() {
         select.value = window.AIHub.getSelectedModel();
         if (status) status.textContent = models.length + "개 무료 모델 · 유료 모델 제외";
     } catch (error) {
-        select.innerHTML = '<option value="gemini-helium">Gemini Helium</option>';
-        select.value = "gemini-helium";
-        if (status) status.textContent = "목록 갱신 실패 · Gemini Helium 기본 모델을 사용할 수 있습니다: " + error.message;
+        select.innerHTML = '<option value="">무료 OpenRouter 모델</option>';
+        select.value = "";
+        if (status) status.textContent = "모델 목록 갱신 실패: " + error.message;
     }
 }
 
