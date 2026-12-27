@@ -12,7 +12,7 @@ if (!supabaseUrl || !serviceKey || !openRouterKey || !repo || !proposalId) throw
 
 const allowedFiles = new Set(["index.html", "admin.html", "ai-hub-client.js", "google-calendar.js"]);
 function isAllowedPath(path) {
-  return allowedFiles.has(path) || /^supabase\/functions\/[a-z0-9-]+\/index\\.ts$/.test(path) || /^supabase\/migrations\/[0-9]{8,14}_[a-z0-9_-]+\\.sql$/.test(path);
+  return allowedFiles.has(path) || /^supabase\/functions\/[a-z0-9-]+\/index\.ts$/.test(path) || /^supabase\/migrations\/[0-9]{8,14}_[a-z0-9_-]+\.sql$/.test(path);
 }
 const headers = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
 async function supabase(path, options = {}) {
