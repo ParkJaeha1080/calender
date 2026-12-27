@@ -51,11 +51,11 @@
         model.name.startsWith("models/gemini-") &&
         Array.isArray(model.supportedGenerationMethods) &&
         model.supportedGenerationMethods.includes("generateContent") &&
-        !/gemini-(1\\.5|2\\.|2$)/i.test(model.name)
+        !/gemini-(1\.5|2\.|2$)/i.test(model.name)
       )
       .map(model => ({
-        id: model.name.replace(/^models\\//, ""),
-        name: (model.displayName || model.name.replace(/^models\\//, "")) + " · Gemini",
+        id: model.name.replace(/^models\//, ""),
+        name: (model.displayName || model.name.replace(/^models\//, "")) + " · Gemini",
         provider: "Google Gemini"
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
