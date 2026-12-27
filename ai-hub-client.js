@@ -97,6 +97,14 @@
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = payload.error?.message || ("Gemini 요청 실패 (" + response.status + ")");
+      if (response.status === 503 && !options.fallbackAttempt) {
+        const alternative = models.find(item => item.id !== model);
+        if (alternative) {
+          if (options.onProgress) options.onProgress("선택한 Gemini 모델이 혼잡합니다. 다른 Gemini 모델로 전환합니다...");
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          return chat(prompt, { ...options, model: alternative.id, fallbackAttempt: true });
+        }
+      }
       throw new Error(message);
     }
 
