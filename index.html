@@ -1370,7 +1370,7 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
     <div class="window-content">
         <div class="ai-layout">
             <div class="ai-model-bar">
-                <label for="aiModelSelect">Gemini 모델</label>
+                <label for="aiModelSelect">OpenRouter 모델</label>
                 <select id="aiModelSelect"><option>무료 모델 목록 불러오는 중...</option></select>
                 <button class="btn" id="refreshAIModels" type="button">목록 새로고침</button>
                 <span id="aiModelStatus">OpenRouter 무료 모델을 사용합니다.</span>
@@ -2714,7 +2714,7 @@ async function refreshAIModelList() {
     const select = $("aiModelSelect");
     const status = $("aiModelStatus");
     if (!select || !window.AIHub) return;
-    if (status) status.textContent = "Gemini 모델 목록 확인 중...";
+    if (status) status.textContent = "OpenRouter 무료 모델 목록 확인 중...";
     try {
         const models = await window.AIHub.loadModels();
         select.innerHTML = models.map(model =>
