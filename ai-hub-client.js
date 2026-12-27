@@ -55,6 +55,50 @@
     return models.slice();
   }
 
+  async function requestCompletion(key, model, prompt, options, jsonMode) {
+    const body = {
+      model,
+      messages: [
+        {
+          role: "system",
+          content: "너는 캘린더 비서다. 반드시 유효한 JSON 객체 하나만 답하고, 설명이나 마크다운은 절대 붙이지 마라."
+        },
+        { role: "user", content: String(prompt) }
+      ],
+      temperature: options.temperature == null ? 0.2 : options.temperature,
+      max_tokens: options.max_tokens || 2000
+    };
+    if (jsonMode) body.response_format = { type: "json_object" };
+
+    const response = await fetch(API + "/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": location.origin,
+        "X-Title": "Family Calendar"
+      },
+      body: JSON.stringify(body)
+    });
+
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = payload.error?.message || ("OpenRouter 요청 실패 (" + response.status + ")");
+      throw new Error(message);
+    }
+
+    const choice = payload.choices?.[0];
+    const message = choice?.message || {};
+    const answer = message.content;
+    const result = typeof answer === "string"
+      ? answer
+      : Array.isArray(answer)
+        ? answer.map(part => typeof part === "string" ? part : (part?.text || "")).join("")
+        : "";
+
+    return { text: result.trim(), choice, message, payload };
+  }
+
   async function chat(prompt, options) {
     options = options || {};
     const key = getApiKey();
@@ -67,38 +111,25 @@
     }
 
     if (options.onProgress) options.onProgress("OpenRouter에 연결 중...");
-    const response = await fetch(API + "/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + key,
-        "Content-Type": "application/json",
-        "HTTP-Referer": location.origin,
-        "X-Title": "Family Calendar"
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "user", content: String(prompt) }],
-        temperature: options.temperature == null ? 0.2 : options.temperature,
-        max_tokens: options.max_tokens || 1200,
-        response_format: { type: "json_object" }
-      })
-    });
+    let result = await requestCompletion(key, model, prompt, options, false);
 
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message = payload.error?.message || ("OpenRouter 요청 실패 (" + response.status + ")");
-      throw new Error(message);
+    // 일부 무료 모델은 JSON 모드를 쓰지 않을 때만 정상적인 본문을 반환한다.
+    if (!result.text) {
+      if (options.onProgress) options.onProgress("응답이 비어 있어 JSON 응답 모드로 다시 요청 중...");
+      result = await requestCompletion(key, model, prompt, options, true);
     }
 
-    const answer = payload.choices?.[0]?.message?.content;
-    const text = typeof answer === "string"
-      ? answer
-      : Array.isArray(answer)
-        ? answer.map(part => typeof part === "string" ? part : (part.text || "")).join("")
-        : "";
-    if (!text.trim()) throw new Error("OpenRouter 응답이 비어 있습니다.");
+    if (!result.text) {
+      const finish = result.choice?.finish_reason || "알 수 없음";
+      const refusal = result.message?.refusal;
+      const detail = refusal
+        ? "모델 거부 응답: " + refusal
+        : "종료 사유: " + finish + ". 선택한 무료 모델이 답변 본문을 반환하지 않았습니다. 다른 무료 모델을 선택해 다시 시도해 주세요.";
+      throw new Error("OpenRouter 응답 본문이 비어 있습니다. " + detail);
+    }
+
     if (options.onProgress) options.onProgress("OpenRouter 답변을 받았습니다.");
-    return text.trim();
+    return result.text;
   }
 
   window.AIHub = {
