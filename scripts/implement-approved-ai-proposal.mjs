@@ -5,7 +5,7 @@ const env = process.env;
 const supabaseUrl = env.SUPABASE_URL?.replace(/\/$/, "");
 const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
 const openRouterKey = env.OPENROUTER_API_KEY;
-const model = env.OPENROUTER_MODEL || "openrouter/free";
+const model = env.OPENROUTER_MODEL || "recursive/flint-v1.1:free";
 const repo = env.GITHUB_REPOSITORY;
 const proposalId = env.INPUT_PROPOSAL_ID;
 if (!supabaseUrl || !serviceKey || !openRouterKey || !repo || !proposalId) throw new Error("필수 환경변수가 없습니다.");
