@@ -2,18 +2,18 @@
 (function () {
   "use strict";
 
-  const KEY_STORAGE = "calendar_openrouter_key_session";
+  const KEY_STORAGE = "calendar_openrouter_key_v1";
   const MODEL_STORAGE = "calendar_openrouter_model_v1";
   const API = "https://openrouter.ai/api/v1";
   let models = [];
 
   function getApiKey() {
-    return sessionStorage.getItem(KEY_STORAGE) || "";
+    return localStorage.getItem(KEY_STORAGE) || "";
   }
 
   function setApiKey(key) {
-    if (key && key.trim()) sessionStorage.setItem(KEY_STORAGE, key.trim());
-    else sessionStorage.removeItem(KEY_STORAGE);
+    if (key && key.trim()) localStorage.setItem(KEY_STORAGE, key.trim());
+    else localStorage.removeItem(KEY_STORAGE);
   }
 
   function getSelectedModel() {
