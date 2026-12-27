@@ -88,7 +88,7 @@ button,input,select{font:inherit}button{color:inherit;cursor:pointer}
     </div>
    </div>
    <div id="aiProposalsPage" class="hidden">
-    <div class="page-head"><div><div class="page-title">AI 기능 승인</div><div class="page-desc">Gemini가 작성한 사용자 기능 요청을 검토하고 승인 또는 거절합니다.</div></div><button class="btn" id="refreshAIProposals">↻ 새로고침</button></div>
+    <div class="page-head"><div><div class="page-title">AI 기능 승인</div><div class="page-desc">AI가 작성한 기능 제안을 검토하고, 승인된 제안은 코드 생성 PR로 보낼 수 있습니다.</div></div><button class="btn" id="refreshAIProposals">↻ 새로고침</button></div>
     <div class="cards">
      <div class="card"><div class="card-label">전체 제안</div><div class="card-value" id="aiProposalTotal">0</div></div>
      <div class="card"><div class="card-label">검토 대기</div><div class="card-value" id="aiProposalPending">0</div></div>
@@ -97,7 +97,7 @@ button,input,select{font:inherit}button{color:inherit;cursor:pointer}
     <div class="panel"><div class="toolbar"><select id="aiProposalFilter" class="field"><option value="pending">검토 대기</option><option value="all">전체</option><option value="approved">승인됨</option><option value="rejected">거절됨</option></select></div>
      <div id="aiProposalList"><div class="empty">AI 기능 제안을 불러오는 중...</div></div><div id="aiProposalStatus" class="status"></div>
     </div>
-    <div class="panel"><div class="panel-title">승인 처리 안내</div><p class="status">승인은 해당 기능의 개발을 진행하기로 결정하는 단계입니다. 실제 새 코드가 필요한 기능은 코드를 검토·수정하고 GitHub Pages에 배포해야 전체 사용자에게 실제로 제공됩니다. AI가 생성한 임의 코드를 브라우저에서 자동 실행하지 않습니다.</p></div>
+    <div class="panel"><div class="panel-title">승인 처리 안내</div><p class="status">승인된 제안의 ‘AI 코드 생성’을 누르면 GitHub Actions가 AI로 코드를 만들고 검토용 Pull Request를 엽니다. PR을 확인한 뒤 병합해야 Vercel에 반영됩니다. 최초 1회 AI_FEATURE_QUEUE_MIGRATION.sql을 실행하고 GitHub 저장소 Secrets에 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, OPENROUTER_API_KEY를 등록해야 합니다. OPENROUTER_MODEL은 선택 사항이며 저장소 Variables로 설정할 수 있습니다. AI가 만든 코드는 자동 병합·배포되지 않습니다.</p></div>
    </div>
    <div id="usersPage" class="hidden">
     <div class="page-head"><div><div class="page-title">회원 관리</div><div class="page-desc">가입 계정과 로그인 상태를 확인하고 계정 접근을 관리합니다.</div></div><button class="btn" id="refreshUsers">↻ 회원 새로고침</button></div>
@@ -209,7 +209,7 @@ let aiProposals=[];
 async function loadAIProposals(){
  if(!sb||!me)return;
  setStatus("aiProposalStatus","AI 기능 제안을 불러오는 중...");
- const {data,error}=await sb.from("ai_feature_proposals").select("id,user_id,title,description,implementation_plan,affected_areas,acceptance_criteria,status,reviewer_note,created_at,reviewed_at").order("created_at",{ascending:false}).limit(200);
+ const {data,error}=await sb.from("ai_feature_proposals").select("id,user_id,title,description,implementation_plan,affected_areas,acceptance_criteria,status,reviewer_note,created_at,reviewed_at,implementation_status,github_issue_url,implementation_pr_url").order("created_at",{ascending:false}).limit(200);
  if(error){setStatus("aiProposalStatus","불러오기 실패: "+error.message+" · AI_FEATURE_PROPOSALS.sql 실행 및 관리자 권한 정책을 확인하세요.",true);$("aiProposalList").innerHTML='<div class="empty">AI 기능 제안 테이블을 사용할 수 없습니다.</div>';return}
  aiProposals=data||[];
  $("aiProposalTotal").textContent=aiProposals.length;
@@ -224,11 +224,19 @@ function renderAIProposals(){
  if(!list.length){$("aiProposalList").innerHTML='<div class="empty">해당 상태의 AI 기능 제안이 없습니다.</div>';return}
  $("aiProposalList").innerHTML=list.map(x=>{
   const status=x.status==="approved"?"승인됨":x.status==="rejected"?"거절됨":"검토 대기";
-  const actions=x.status==="pending"?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary small" data-ai-approve="'+esc(x.id)+'">승인</button><button class="btn danger small" data-ai-reject="'+esc(x.id)+'">거절</button></div>':'<div class="status">처리일: '+esc(fmt(x.reviewed_at))+(x.reviewer_note?' · 관리자 메모: '+esc(x.reviewer_note):'')+'</div>';
+  const actions=x.status==="pending"?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary small" data-ai-approve="'+esc(x.id)+'">승인</button><button class="btn danger small" data-ai-reject="'+esc(x.id)+'">거절</button></div>':x.status==="approved"?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary small" data-ai-implement="'+esc(x.id)+'">✨ AI 코드 생성</button>'+(x.implementation_pr_url?'<a class="btn small" target="_blank" rel="noopener" href="'+esc(x.implementation_pr_url)+'">PR 검토하기</a>':'')+'</div><div class="status">구현 상태: '+esc(x.implementation_status||"승인됨")+(x.github_issue_url?' · <a target="_blank" rel="noopener" href="'+esc(x.github_issue_url)+'">개발 이슈</a>':'')+(x.reviewer_note?' · '+esc(x.reviewer_note):'')+'</div>':'<div class="status">처리일: '+esc(fmt(x.reviewed_at))+(x.reviewer_note?' · 관리자 메모: '+esc(x.reviewer_note):'')+'</div>';
   return '<article class="item"><div class="item-top"><div><div class="item-title">'+esc(x.title)+'</div><div class="meta">'+esc(fmt(x.created_at))+' · 요청자 '+esc(x.user_id)+'</div></div><span class="tag '+(x.status==="pending"?"new":x.status==="approved"?"admin":"banned")+'">'+status+'</span></div><div class="message"><b>요청 기능</b>\n'+esc(x.description)+'\n\n<b>구현 계획</b>\n'+esc(x.implementation_plan)+'\n\n<b>변경 대상</b>\n'+esc(x.affected_areas||"미지정")+'\n\n<b>완료 기준</b>\n'+esc(x.acceptance_criteria||"미지정")+'</div>'+actions+'</article>';
  }).join("");
  document.querySelectorAll("[data-ai-approve]").forEach(b=>b.addEventListener("click",()=>reviewAIProposal(b.dataset.aiApprove,"approved")));
  document.querySelectorAll("[data-ai-reject]").forEach(b=>b.addEventListener("click",()=>reviewAIProposal(b.dataset.aiReject,"rejected")));
+ document.querySelectorAll("[data-ai-implement]").forEach(b=>b.addEventListener("click",()=>openAIImplementation(b.dataset.aiImplement)));
+}
+function openAIImplementation(id){
+ const url="https://github.com/ParkJaeha1080/calender/actions/workflows/implement-approved-ai-proposal.yml";
+ window.open(url,"_blank","noopener");
+ if(navigator.clipboard?.writeText){
+  navigator.clipboard.writeText(id).then(()=>setStatus("aiProposalStatus","제안 ID를 복사했습니다. GitHub Actions에서 Run workflow를 누르고 Proposal ID에 붙여넣으세요.")).catch(()=>setStatus("aiProposalStatus","GitHub Actions가 열렸습니다. 제안 ID: "+id));
+ }else setStatus("aiProposalStatus","GitHub Actions가 열렸습니다. 제안 ID: "+id);
 }
 async function reviewAIProposal(id,status){
  const item=aiProposals.find(x=>x.id===id);if(!item)return;
