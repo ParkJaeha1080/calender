@@ -3,7 +3,8 @@
 alter table public.ai_feature_proposals
   add column if not exists github_issue_url text,
   add column if not exists github_issue_number bigint,
-  add column if not exists implementation_status text not null default 'awaiting_approval';
+  add column if not exists implementation_status text not null default 'awaiting_approval',
+  add column if not exists implementation_pr_url text;
 
 do $$
 begin
