@@ -110,7 +110,7 @@ let result = parseModelJson(responseData.content);
 if (!result || responseData.finishReason === "length") {
   const backendSystem = [
     "You are implementing ONLY the core backend for the approved holiday-management API.",
-    "Return one valid JSON object only: {\\"summary\\":\\"...\\",\\"patch\\":\\"...\\"}.",
+    'Return one valid JSON object only: {"summary":"...","patch":"..."}.',
     "Generate a minimal unified git diff, at most TWO new files: one additive Supabase migration and one Supabase Edge Function.",
     "Do NOT implement UI, color settings, realtime subscriptions, client code, tests, documentation, or unrelated enhancements in this pass.",
     "Use only paths supabase/migrations/YYYYMMDDHHMMSS_holidays_api.sql and supabase/functions/holidays/index.ts.",
