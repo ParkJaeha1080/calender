@@ -70,7 +70,7 @@ async function requestModel(systemPrompt, requestData) {
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: "Bearer " + openRouterKey, "Content-Type": "application/json", "HTTP-Referer": "https://calender-ten-iota.vercel.app", "X-Title": "Family Calendar AI Feature Implementer" },
-    body: JSON.stringify({ model, temperature: 0.1, max_tokens: 10000, reasoning: { max_tokens: 1200 }, response_format: { type: "json_object" }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: JSON.stringify(requestData) }] })
+    body: JSON.stringify({ model, temperature: 0.1, max_tokens: 10000, reasoning: { enabled: false }, response_format: { type: "json_object" }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: JSON.stringify(requestData) }] })
   });
   const raw = await response.text();
   if (!response.ok) throw new Error("OpenRouter " + response.status + ": " + raw.slice(0, 1200));
