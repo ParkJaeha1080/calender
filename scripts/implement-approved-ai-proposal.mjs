@@ -74,10 +74,42 @@ const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
 const raw = await response.text();
 if (!response.ok) throw new Error("OpenRouter " + response.status + ": " + raw.slice(0, 1200));
 const payload = JSON.parse(raw);
-const content = payload.choices?.[0]?.message?.content;
-if (typeof content !== "string" || !content.trim()) throw new Error("AI가 코드를 반환하지 않았습니다. finish_reason=" + (payload.choices?.[0]?.finish_reason || "unknown"));
-let result;
-try { result = JSON.parse(content); } catch { throw new Error("AI 응답이 JSON 형식이 아닙니다."); }
+const messageContent = payload.choices?.[0]?.message?.content;
+const content = typeof messageContent === "string"
+  ? messageContent
+  : Array.isArray(messageContent)
+    ? messageContent.map(part => typeof part?.text === "string" ? part.text : "").join("\n")
+    : "";
+const finishReason = payload.choices?.[0]?.finish_reason || "unknown";
+if (!content.trim()) throw new Error("AI가 코드를 반환하지 않았습니다. finish_reason=" + finishReason);
+function parseModelJson(text) {
+  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
+  try { return JSON.parse(cleaned); } catch {}
+  // Some free models prepend explanations. Extract the first complete JSON object.
+  const start = cleaned.indexOf("{");
+  if (start >= 0) {
+    let depth = 0, quoted = false, escaped = false;
+    for (let i = start; i < cleaned.length; i++) {
+      const ch = cleaned[i];
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (ch === "\\\\") escaped = true;
+        else if (ch === '"') quoted = false;
+      } else {
+        if (ch === '"') quoted = true;
+        else if (ch === "{") depth++;
+        else if (ch === "}" && --depth === 0) {
+          try { return JSON.parse(cleaned.slice(start, i + 1)); } catch { return null; }
+        }
+      }
+    }
+  }
+  return null;
+}
+const result = parseModelJson(content);
+if (!result || typeof result !== "object") {
+  throw new Error("AI 응답 JSON 파싱 실패. finish_reason=" + finishReason + ", 응답 앞부분=" + content.slice(0, 700));
+}
 if (typeof result.patch !== "string" || !result.patch.trim()) throw new Error(result.summary || "AI가 적용할 코드 변경사항을 만들지 못했습니다.");
 const changedPaths = [...result.patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].map(match => {
   if (match[1] !== match[2] || !isAllowedPath(match[1])) throw new Error("허용되지 않은 파일 변경입니다: " + match[1] + " -> " + match[2]);
