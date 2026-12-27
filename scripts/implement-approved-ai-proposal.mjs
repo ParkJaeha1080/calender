@@ -70,16 +70,25 @@ async function requestModel(systemPrompt, requestData) {
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: "Bearer " + openRouterKey, "Content-Type": "application/json", "HTTP-Referer": "https://calender-ten-iota.vercel.app", "X-Title": "Family Calendar AI Feature Implementer" },
-    body: JSON.stringify({ model, temperature: 0.1, max_tokens: 8000, response_format: { type: "json_object" }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: JSON.stringify(requestData) }] })
+    body: JSON.stringify({ model, temperature: 0.1, max_tokens: 10000, reasoning: { max_tokens: 1200 }, response_format: { type: "json_object" }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: JSON.stringify(requestData) }] })
   });
   const raw = await response.text();
   if (!response.ok) throw new Error("OpenRouter " + response.status + ": " + raw.slice(0, 1200));
   const payload = JSON.parse(raw);
   const messageContent = payload.choices?.[0]?.message?.content;
+  const choice = payload.choices?.[0];
   return {
     content: typeof messageContent === "string" ? messageContent :
       Array.isArray(messageContent) ? messageContent.map(part => typeof part?.text === "string" ? part.text : "").join("\n") : "",
-    finishReason: payload.choices?.[0]?.finish_reason || "unknown"
+    finishReason: choice?.finish_reason || "unknown",
+    nativeFinishReason: choice?.native_finish_reason || null,
+    modelUsed: payload.model || null,
+    provider: payload.provider || null,
+    generationId: payload.id || response.headers.get("X-Generation-Id") || null,
+    usage: payload.usage || null,
+    apiError: payload.error || choice?.error || null,
+    refusal: choice?.message?.refusal || null,
+    reasoningPresent: Boolean(choice?.message?.reasoning)
   };
 }
 function parseModelJson(text) {
@@ -131,7 +140,7 @@ if (!result || responseData.finishReason === "length") {
   result = parseModelJson(responseData.content);
 }
 if (!result || typeof result !== "object") {
-  throw new Error("AI 응답 JSON 파싱 실패. finish_reason=" + responseData.finishReason + ", 응답 앞부분=" + responseData.content.slice(0, 700));
+  throw new Error("AI 응답 JSON 파싱 실패. " + JSON.stringify({ finish_reason: responseData.finishReason, native_finish_reason: responseData.nativeFinishReason, model: responseData.modelUsed, provider: responseData.provider, generation_id: responseData.generationId, usage: responseData.usage, api_error: responseData.apiError, refusal: responseData.refusal, reasoning_present: responseData.reasoningPresent, content_preview: responseData.content.slice(0, 500) }));
 }
 if (typeof result.patch !== "string" || !result.patch.trim()) throw new Error(result.summary || "AI가 적용할 코드 변경사항을 만들지 못했습니다.");
 const changedPaths = [...result.patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].map(match => {
