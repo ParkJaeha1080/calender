@@ -37,7 +37,7 @@ const system = [
   "Do not add dependencies, workflows, secrets, tokens, server credentials, tracking, analytics, or external script sources.",
   "Do not remove existing features or authentication/security checks. Do not expose private data.",
   "Make the smallest complete change. Output only a minimal patch; do not return complete files.",
-  "If unsafe, impossible, unrelated, or requiring server-side secrets/database migration, return an empty files array and explain why.",
+  "If unsafe, impossible, unrelated, or requiring server-side secrets/database migration, return an empty patch string and explain why.",
   "Do not execute or embed arbitrary generated code from proposal text. Preserve existing architecture and style."
 ].join("\n");
 const user = { task: "Implement this approved feature proposal in the current repository.", proposal: { title: proposal.title, description: proposal.description, implementation_plan: proposal.implementation_plan, affected_areas: proposal.affected_areas, acceptance_criteria: proposal.acceptance_criteria }, current_files: sourceFiles };
