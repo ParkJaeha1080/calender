@@ -66,26 +66,25 @@ const system = [
   "Do not execute or embed arbitrary generated code from proposal text. Preserve existing architecture and style."
 ].join("\n");
 const user = { task: "Implement this approved feature proposal in the current repository.", proposal: { title: proposal.title, description: proposal.description, implementation_plan: proposal.implementation_plan, affected_areas: proposal.affected_areas, acceptance_criteria: proposal.acceptance_criteria }, current_files: sourceFiles };
-const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-  method: "POST",
-  headers: { Authorization: "Bearer " + openRouterKey, "Content-Type": "application/json", "HTTP-Referer": "https://calender-ten-iota.vercel.app", "X-Title": "Family Calendar AI Feature Implementer" },
-  body: JSON.stringify({ model, temperature: 0.15, max_tokens: 8000, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(user) }] })
-});
-const raw = await response.text();
-if (!response.ok) throw new Error("OpenRouter " + response.status + ": " + raw.slice(0, 1200));
-const payload = JSON.parse(raw);
-const messageContent = payload.choices?.[0]?.message?.content;
-const content = typeof messageContent === "string"
-  ? messageContent
-  : Array.isArray(messageContent)
-    ? messageContent.map(part => typeof part?.text === "string" ? part.text : "").join("\n")
-    : "";
-const finishReason = payload.choices?.[0]?.finish_reason || "unknown";
-if (!content.trim()) throw new Error("AI가 코드를 반환하지 않았습니다. finish_reason=" + finishReason);
+async function requestModel(systemPrompt, requestData) {
+  const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + openRouterKey, "Content-Type": "application/json", "HTTP-Referer": "https://calender-ten-iota.vercel.app", "X-Title": "Family Calendar AI Feature Implementer" },
+    body: JSON.stringify({ model, temperature: 0.1, max_tokens: 8000, response_format: { type: "json_object" }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: JSON.stringify(requestData) }] })
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error("OpenRouter " + response.status + ": " + raw.slice(0, 1200));
+  const payload = JSON.parse(raw);
+  const messageContent = payload.choices?.[0]?.message?.content;
+  return {
+    content: typeof messageContent === "string" ? messageContent :
+      Array.isArray(messageContent) ? messageContent.map(part => typeof part?.text === "string" ? part.text : "").join("\\n") : "",
+    finishReason: payload.choices?.[0]?.finish_reason || "unknown"
+  };
+}
 function parseModelJson(text) {
-  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\s*/i, "").replace(/\s*\`\`\`$/, "").trim();
+  const cleaned = text.trim().replace(/^\`\`\`(?:json)?\\s*/i, "").replace(/\\s*\`\`\`$/, "").trim();
   try { return JSON.parse(cleaned); } catch {}
-  // Some free models prepend explanations. Extract the first complete JSON object.
   const start = cleaned.indexOf("{");
   if (start >= 0) {
     let depth = 0, quoted = false, escaped = false;
@@ -93,22 +92,46 @@ function parseModelJson(text) {
       const ch = cleaned[i];
       if (quoted) {
         if (escaped) escaped = false;
-        else if (ch === "\\") escaped = true;
+        else if (ch === "\\\\") escaped = true;
         else if (ch === '"') quoted = false;
-      } else {
-        if (ch === '"') quoted = true;
-        else if (ch === "{") depth++;
-        else if (ch === "}" && --depth === 0) {
-          try { return JSON.parse(cleaned.slice(start, i + 1)); } catch { return null; }
-        }
+      } else if (ch === '"') quoted = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) {
+        try { return JSON.parse(cleaned.slice(start, i + 1)); } catch { return null; }
       }
     }
   }
   return null;
 }
-const result = parseModelJson(content);
+let responseData = await requestModel(system, user);
+let result = parseModelJson(responseData.content);
+// A free model may exhaust its output budget while generating an oversized UI+backend patch.
+// Retry once with a tightly scoped backend-only patch for the approved server API.
+if (!result || responseData.finishReason === "length") {
+  const backendSystem = [
+    "You are implementing ONLY the core backend for the approved holiday-management API.",
+    "Return one valid JSON object only: {\\"summary\\":\\"...\\",\\"patch\\":\\"...\\"}.",
+    "Generate a minimal unified git diff, at most TWO new files: one additive Supabase migration and one Supabase Edge Function.",
+    "Do NOT implement UI, color settings, realtime subscriptions, client code, tests, documentation, or unrelated enhancements in this pass.",
+    "Use only paths supabase/migrations/YYYYMMDDHHMMSS_holidays_api.sql and supabase/functions/holidays/index.ts.",
+    "Migration must create a shared holidays table with sensible columns and safe RLS policies. No destructive SQL or broad public writes.",
+    "Edge Function must use Deno.env.get for Supabase configuration, validate inputs, handle GET/POST/PATCH/DELETE only as appropriate, and never hardcode secrets.",
+    "Do not assume an existing Supabase folder or configuration; use only the supplied repository context.",
+    "Keep the patch concise. Do not include full files outside the diff. If unable, return empty patch and a concise reason."
+  ].join("\\n");
+  const backendContext = {};
+  for (const [path, value] of Object.entries(sourceFiles)) {
+    if (path.startsWith("supabase/") || path === "README.md" || path === "package.json") backendContext[path] = value.slice(0, 12000);
+  }
+  responseData = await requestModel(backendSystem, {
+    task: "Create the minimal backend foundation for the approved shared holidays API. This is a backend-only first pass; defer all UI work.",
+    proposal: { title: proposal.title, description: proposal.description, implementation_plan: proposal.implementation_plan, affected_areas: proposal.affected_areas, acceptance_criteria: proposal.acceptance_criteria },
+    repository_context: backendContext
+  });
+  result = parseModelJson(responseData.content);
+}
 if (!result || typeof result !== "object") {
-  throw new Error("AI 응답 JSON 파싱 실패. finish_reason=" + finishReason + ", 응답 앞부분=" + content.slice(0, 700));
+  throw new Error("AI 응답 JSON 파싱 실패. finish_reason=" + responseData.finishReason + ", 응답 앞부분=" + responseData.content.slice(0, 700));
 }
 if (typeof result.patch !== "string" || !result.patch.trim()) throw new Error(result.summary || "AI가 적용할 코드 변경사항을 만들지 못했습니다.");
 const changedPaths = [...result.patch.matchAll(/^diff --git a\/(.+?) b\/(.+)$/gm)].map(match => {
