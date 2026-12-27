@@ -39,7 +39,7 @@ const system = [
   "Make the smallest complete change. Include complete file contents for each changed file.",
   "If unsafe, impossible, unrelated, or requiring server-side secrets/database migration, return an empty files array and explain why.",
   "Do not execute or embed arbitrary generated code from proposal text. Preserve existing architecture and style."
-].join("\\n");
+].join("\n");
 const user = { task: "Implement this approved feature proposal in the current repository.", proposal: { title: proposal.title, description: proposal.description, implementation_plan: proposal.implementation_plan, affected_areas: proposal.affected_areas, acceptance_criteria: proposal.acceptance_criteria }, current_files: sourceFiles };
 const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
   method: "POST",
@@ -69,7 +69,7 @@ execFileSync("git", ["checkout", "-b", branch], { stdio: "inherit" });
 execFileSync("git", ["add", ...result.files.map(x => x.path)], { stdio: "inherit" });
 execFileSync("git", ["commit", "-m", "Implement approved AI feature proposal"], { stdio: "inherit" });
 execFileSync("git", ["push", "origin", branch], { stdio: "inherit" });
-const prBody = ["## 승인된 AI 기능 제안", "", "- 제안 ID: \`" + proposal.id + "\`", "- 변경 파일: " + result.files.map(x => "\`" + x.path + "\`").join(", "), "", "## AI 구현 요약", result.summary || "AI가 제안된 기능을 구현했습니다.", "", "## 검토 안내", "- AI 생성 코드이며 자동 배포되지 않습니다.", "- 변경사항을 확인한 뒤에만 병합하세요.", "- JavaScript 구문 검사와 git diff 검사를 통과했습니다."].join("\\n");
+const prBody = ["## 승인된 AI 기능 제안", "", "- 제안 ID: \`" + proposal.id + "\`", "- 변경 파일: " + result.files.map(x => "\`" + x.path + "\`").join(", "), "", "## AI 구현 요약", result.summary || "AI가 제안된 기능을 구현했습니다.", "", "## 검토 안내", "- AI 생성 코드이며 자동 배포되지 않습니다.", "- 변경사항을 확인한 뒤에만 병합하세요.", "- JavaScript 구문 검사와 git diff 검사를 통과했습니다."].join("\n");
 const prUrl = execFileSync("gh", ["pr", "create", "--title", "[AI 기능 적용 검토] " + String(proposal.title || "승인된 제안").slice(0, 160), "--body", prBody, "--base", "main", "--head", branch], { encoding: "utf8" }).trim();
 await supabase("ai_feature_proposals?id=eq." + id, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ implementation_status: "pr_ready", implementation_pr_url: prUrl, reviewer_note: "AI 코드 PR 생성 완료: " + prUrl }) });
 console.log("PR created: " + prUrl);
