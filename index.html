@@ -2794,7 +2794,7 @@ async function sendAI() {
         const raw = await window.AIHub.chat(prompt, {
             model: $("aiModelSelect").value,
             temperature: 0.2,
-            max_tokens: 1200,
+            max_tokens: 4000,
             onProgress: message => { if (status) status.textContent = message; }
         });
         if (!raw) throw new Error("AI 응답이 없습니다.");
