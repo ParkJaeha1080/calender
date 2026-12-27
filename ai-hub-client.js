@@ -1,13 +1,11 @@
-/* Calendar AI client: Google Gemini API.
-   The user's API key is kept only in this browser tab's sessionStorage. */
+/* Calendar AI client: OpenRouter API, free models only. */
 (function () {
   "use strict";
 
-  const KEY_STORAGE = "calendar_gemini_key_session";
-  const MODEL_STORAGE = "calendar_gemini_model_v1";
-  const API = "https://generativelanguage.googleapis.com/v1beta";
-  const DEFAULT_MODEL = "gemini-helium";
-  let models = [{ id: DEFAULT_MODEL, name: "Gemini Helium · 기본 모델", provider: "Google Gemini" }];
+  const KEY_STORAGE = "calendar_openrouter_key_session";
+  const MODEL_STORAGE = "calendar_openrouter_model_v1";
+  const API = "https://openrouter.ai/api/v1";
+  let models = [];
 
   function getApiKey() {
     return sessionStorage.getItem(KEY_STORAGE) || "";
@@ -20,106 +18,87 @@
 
   function getSelectedModel() {
     const saved = localStorage.getItem(MODEL_STORAGE);
-    return models.some(model => model.id === saved) ? saved : DEFAULT_MODEL;
+    return models.some(model => model.id === saved) ? saved : (models[0]?.id || "");
   }
 
   function setSelectedModel(id) {
     if (!models.some(model => model.id === id)) {
-      throw new Error("Gemini 모델 목록에 없는 모델입니다.");
+      throw new Error("무료 OpenRouter 모델 목록에 없는 모델입니다.");
     }
     localStorage.setItem(MODEL_STORAGE, id);
   }
 
   async function loadModels() {
-    const key = getApiKey();
-    if (!key) {
-      models = [{ id: DEFAULT_MODEL, name: "Gemini Helium · 기본 모델", provider: "Google Gemini" }];
-      return models.slice();
-    }
-
-    const response = await fetch(API + "/models?pageSize=1000", {
-      headers: { "x-goog-api-key": key, "Accept": "application/json" }
+    const response = await fetch(API + "/models", {
+      headers: { "Accept": "application/json" }
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(payload.error?.message || "Gemini 모델 목록을 불러오지 못했습니다. (" + response.status + ")");
+      throw new Error(payload.error?.message || "OpenRouter 모델 목록을 불러오지 못했습니다. (" + response.status + ")");
     }
 
-    const available = (payload.models || [])
+    models = (payload.data || [])
       .filter(model =>
-        typeof model.name === "string" &&
-        model.name.startsWith("models/gemini-") &&
-        Array.isArray(model.supportedGenerationMethods) &&
-        model.supportedGenerationMethods.includes("generateContent") &&
-        !/gemini-(1\.5|2\.|2$)/i.test(model.name)
+        model && typeof model.id === "string" &&
+        model.pricing &&
+        Number(model.pricing.prompt) === 0 &&
+        Number(model.pricing.completion) === 0
       )
       .map(model => ({
-        id: model.name.replace(/^models\//, ""),
-        name: (model.displayName || model.name.replace(/^models\//, "")) + " · Gemini",
-        provider: "Google Gemini"
+        id: model.id,
+        name: (model.name || model.id) + " · 무료",
+        provider: "OpenRouter"
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    if (!available.some(model => model.id === DEFAULT_MODEL)) {
-      available.unshift({ id: DEFAULT_MODEL, name: "Gemini Helium · 기본 모델", provider: "Google Gemini" });
-    }
-    models = available;
+    if (!models.length) throw new Error("현재 무료로 표시되는 OpenRouter 모델이 없습니다.");
     return models.slice();
   }
 
   async function chat(prompt, options) {
     options = options || {};
     const key = getApiKey();
-    if (!key) throw new Error("Gemini API 키를 입력하고 '이 기기에 저장'을 눌러 주세요.");
+    if (!key) throw new Error("OpenRouter API 키를 입력하고 저장해 주세요.");
 
     const model = options.model || getSelectedModel();
+    if (!model) throw new Error("먼저 무료 OpenRouter 모델 목록을 새로고침해 주세요.");
     if (!models.some(item => item.id === model)) {
-      throw new Error("선택한 Gemini 모델이 목록에 없습니다. 모델 목록을 새로고침해 주세요.");
+      throw new Error("선택한 모델이 목록에 없습니다. 모델 목록을 새로고침해 주세요.");
     }
 
-    if (options.onProgress) options.onProgress("Google Gemini에 연결 중...");
-    const response = await fetch(API + "/models/" + encodeURIComponent(model) + ":generateContent", {
+    if (options.onProgress) options.onProgress("OpenRouter에 연결 중...");
+    const response = await fetch(API + "/chat/completions", {
       method: "POST",
       headers: {
-        "x-goog-api-key": key,
-        "Content-Type": "application/json"
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": location.origin,
+        "X-Title": "Family Calendar"
       },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: String(prompt) }] }],
-        generationConfig: {
-          temperature: options.temperature == null ? 0.2 : options.temperature,
-          maxOutputTokens: options.max_tokens || 1200,
-          responseMimeType: "application/json"
-        }
+        model,
+        messages: [{ role: "user", content: String(prompt) }],
+        temperature: options.temperature == null ? 0.2 : options.temperature,
+        max_tokens: options.max_tokens || 1200,
+        response_format: { type: "json_object" }
       })
     });
 
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const message = payload.error?.message || ("Gemini 요청 실패 (" + response.status + ")");
-      if (response.status === 503 && !options.fallbackAttempt) {
-        const alternative = models.find(item => item.id !== model);
-        if (alternative) {
-          if (options.onProgress) options.onProgress("선택한 Gemini 모델이 혼잡합니다. 다른 Gemini 모델로 전환합니다...");
-          await new Promise(resolve => setTimeout(resolve, 1200));
-          return chat(prompt, { ...options, model: alternative.id, fallbackAttempt: true });
-        }
-      }
+      const message = payload.error?.message || ("OpenRouter 요청 실패 (" + response.status + ")");
       throw new Error(message);
     }
 
-    const answer = (payload.candidates || [])
-      .flatMap(candidate => candidate.content?.parts || [])
-      .map(part => part.text || "")
-      .join("")
-      .trim();
-
-    if (!answer) {
-      const reason = payload.promptFeedback?.blockReason;
-      throw new Error(reason ? "Gemini 응답이 안전 필터에 의해 차단되었습니다: " + reason : "Gemini 응답이 비어 있습니다.");
-    }
-    if (options.onProgress) options.onProgress("Gemini 답변을 받았습니다.");
-    return answer;
+    const answer = payload.choices?.[0]?.message?.content;
+    const text = typeof answer === "string"
+      ? answer
+      : Array.isArray(answer)
+        ? answer.map(part => typeof part === "string" ? part : (part.text || "")).join("")
+        : "";
+    if (!text.trim()) throw new Error("OpenRouter 응답이 비어 있습니다.");
+    if (options.onProgress) options.onProgress("OpenRouter 답변을 받았습니다.");
+    return text.trim();
   }
 
   window.AIHub = {
