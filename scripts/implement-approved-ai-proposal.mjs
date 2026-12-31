@@ -112,33 +112,8 @@ function parseModelJson(text) {
   }
   return null;
 }
-let responseData = await requestModel(system, user);
-let result = parseModelJson(responseData.content);
-// A free model may exhaust its output budget while generating an oversized UI+backend patch.
-// Retry once with a tightly scoped backend-only patch for the approved server API.
-if (!result || responseData.finishReason === "length") {
-  const backendSystem = [
-    "You are implementing ONLY the core backend for the approved holiday-management API.",
-    'Return one valid JSON object only: {"summary":"...","patch":"..."}.',
-    "Generate a minimal unified git diff, at most TWO new files: one additive Supabase migration and one Supabase Edge Function.",
-    "Do NOT implement UI, color settings, realtime subscriptions, client code, tests, documentation, or unrelated enhancements in this pass.",
-    "Use only paths supabase/migrations/YYYYMMDDHHMMSS_holidays_api.sql and supabase/functions/holidays/index.ts.",
-    "Migration must create a shared holidays table with sensible columns and safe RLS policies. No destructive SQL or broad public writes.",
-    "Edge Function must use Deno.env.get for Supabase configuration, validate inputs, handle GET/POST/PATCH/DELETE only as appropriate, and never hardcode secrets.",
-    "Do not assume an existing Supabase folder or configuration; use only the supplied repository context.",
-    "Keep the patch concise. Do not include full files outside the diff. If unable, return empty patch and a concise reason."
-  ].join("\n");
-  const backendContext = {};
-  for (const [path, value] of Object.entries(sourceFiles)) {
-    if (path.startsWith("supabase/") || path === "README.md" || path === "package.json") backendContext[path] = value.slice(0, 12000);
-  }
-  responseData = await requestModel(backendSystem, {
-    task: "Create the minimal backend foundation for the approved shared holidays API. This is a backend-only first pass; defer all UI work.",
-    proposal: { title: proposal.title, description: proposal.description, implementation_plan: proposal.implementation_plan, affected_areas: proposal.affected_areas, acceptance_criteria: proposal.acceptance_criteria },
-    repository_context: backendContext
-  });
-  result = parseModelJson(responseData.content);
-}
+const responseData = await requestModel(system, user);
+const result = parseModelJson(responseData.content);
 if (!result || typeof result !== "object") {
   throw new Error("AI 응답 JSON 파싱 실패. " + JSON.stringify({ finish_reason: responseData.finishReason, native_finish_reason: responseData.nativeFinishReason, model: responseData.modelUsed, provider: responseData.provider, generation_id: responseData.generationId, usage: responseData.usage, api_error: responseData.apiError, refusal: responseData.refusal, reasoning_present: responseData.reasoningPresent, content_preview: responseData.content.slice(0, 500) }));
 }
