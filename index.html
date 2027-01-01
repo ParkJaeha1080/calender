@@ -1597,6 +1597,17 @@ html[data-theme="light"] .feedback-entry { background: rgba(0,0,0,.04); border-c
 <div class="settings-help" id="googleCalendarStatus" role="status">Google Calendar 연결 상태를 확인 중...</div>
 <div class="settings-help">Google Home 음성 일정은 Google Calendar에 저장됩니다. 여기서 동기화하면 사이트에도 반영됩니다. Nest Hub는 연결된 Google Calendar의 일별/주별 일정을 표시합니다. 일정 삭제 동기화는 아직 지원하지 않습니다.</div>
 </div>
+<div class="settings-section">
+<div class="settings-section-title">📅 네이버 캘린더 가져오기</div>
+<div class="form-row">
+  <div class="form-label">네이버 캘린더 .ics 파일</div>
+  <input id="naverIcsFile" type="file" accept=".ics,text/calendar">
+  <div class="settings-help">네이버 캘린더에서 내보낸 ICS 파일을 선택하면 일정을 미리 확인한 뒤 사이트로 가져옵니다. 기존 일정은 삭제하거나 덮어쓰지 않습니다.</div>
+</div>
+<div class="settings-choice-row"><button class="btn" id="naverIcsPreview" type="button">파일 확인</button><button class="btn primary" id="naverIcsImport" type="button" disabled>일정 가져오기</button></div>
+<div class="settings-help" id="naverIcsStatus" role="status">ICS 파일을 선택해 주세요.</div>
+<div id="naverIcsPreviewList" class="settings-help" style="max-height:180px;overflow:auto;white-space:pre-wrap"></div>
+</div>
 <div class="settings-section"><div class="settings-section-title">화면</div>
 <div class="form-row"><div class="form-label">테마</div><div class="settings-choice-row"><button class="btn" id="darkThemeButton">● 블랙</button><button class="btn" id="lightThemeButton">○ 화이트</button></div></div>
 <div class="form-row"><div class="form-label">배경화면 방식</div><div class="settings-choice-row"><button class="btn" id="wallpaperColorMode">단색</button><button class="btn" id="wallpaperImageMode">이미지</button></div></div>
@@ -3508,5 +3519,6 @@ boot();
 
 </script>
 <script src="./google-calendar.js"></script>
+<script src="./naver-calendar-import.js"></script>
 </body>
 </html>
